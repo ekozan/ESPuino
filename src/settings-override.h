@@ -158,6 +158,10 @@
 	#define BUTTON_4_ACTIVE_STATE 0
 	#define BUTTON_5_ACTIVE_STATE 0
 
+	// Boîte à musique : la lecture se met en pause quand on retire la carte et reprend
+	// quand on repose la même (modifiable ensuite dans l'interface web)
+	#define PAUSE_WHEN_RFID_REMOVED_DEFAULT true
+
 	//#define CONTROLS_LOCKED_BY_DEFAULT			// If set the controls are locked at boot
 	#define INCLUDE_ROTARY_IN_CONTROLS_LOCK			// If set the rotary encoder is locked if controls are locked
 

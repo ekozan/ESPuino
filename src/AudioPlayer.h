@@ -8,6 +8,11 @@
 	#define AUDIOPLAYER_PLAYLIST_SORT_MODE_DEFAULT playlistSortMode::STRNATCASECMP
 #endif
 
+// Default for "pause when RFID removed" until the option is saved via the web UI (NVS "pauseRfidRem")
+#ifndef PAUSE_WHEN_RFID_REMOVED_DEFAULT
+	#define PAUSE_WHEN_RFID_REMOVED_DEFAULT false
+#endif
+
 #define AUDIOPLAYER_VOLUME_MAX	21u
 #define AUDIOPLAYER_VOLUME_MIN	0u
 #define AUDIOPLAYER_VOLUME_INIT 3u
