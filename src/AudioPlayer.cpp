@@ -183,6 +183,10 @@ static uint32_t AudioPlayer_announcementStartedAt = 0; // millis() when it start
 // music would stay silent forever, which is worse than a crash because nothing points at the cause.
 static constexpr uint32_t announcementTimeoutMs = 30000;
 
+// A jingle is played outside of any playlist (gPlayProperties.playlist may be nullptr): the info
+// callback must not try to derive a title from it.
+static volatile bool AudioPlayer_JingleActive = false;
+
 static uint32_t AudioPlayer_resumeSeekPendingSecs = 0; // deferred resume-seek target (seconds); 0 = none pending (declared early: used by the audio_info evt_bitrate callback above AudioPlayer_Loop)
 Playlist *newPlayList = nullptr;
 bool newPlayListAvailable = false;
@@ -256,6 +260,7 @@ void Audio_InfoCallback(Audio::msg_t m) {
 		}
 		case Audio::evt_eof: { // end of file
 			Log_Printf(LOGLEVEL_INFO, "end of file:  %s", m.msg);
+			AudioPlayer_JingleActive = false;
 			gPlayProperties.trackFinished = true;
 			gPlayProperties.currentSpeechActive = false;
 			break;
@@ -291,7 +296,7 @@ void Audio_InfoCallback(Audio::msg_t m) {
 			break;
 		}
 		case Audio::evt_id3data: {
-			if (!m.msg) {
+			if (!m.msg || AudioPlayer_JingleActive || gPlayProperties.playlist == nullptr) {
 				break;
 			}
 			// Log_Printf(LOGLEVEL_INFO, "ID3 data:     %s", m.msg); // disabled to prevent log spam from files with numerous metadata
@@ -315,7 +320,7 @@ void Audio_InfoCallback(Audio::msg_t m) {
 		}
 		case Audio::evt_name: { // station name or icy-name
 			Log_Printf(LOGLEVEL_NOTICE, "station name: %s", m.msg);
-			if (m.msg && m.msg[0] != '\0') {
+			if (m.msg && m.msg[0] != '\0' && !AudioPlayer_JingleActive && gPlayProperties.playlist != nullptr) {
 				if (gPlayProperties.playlist->size() > 1) {
 					Audio_setTitle("(%u/%u): %s", gPlayProperties.currentTrackNumber + 1, gPlayProperties.playlist->size(), m.msg);
 				} else {
@@ -570,6 +575,8 @@ void AudioPlayer_Init(void) {
 	// applied directly here (not via AudioPlayer_SetVolume(), which is where the min-clamp lives), so
 	// without this the box could start below its own floor until the first volume change.
 	AudioPlayer_CurrentVolume = std::max(AudioPlayer_GetInitVolume(), AudioPlayer_GetMinVolume());
+	// ... and cap it, so the box never wakes up loud (the minimum volume still wins if set higher)
+	AudioPlayer_CurrentVolume = std::min<uint8_t>(AudioPlayer_CurrentVolume, std::max<uint8_t>(BOOT_VOLUME_MAX, AudioPlayer_GetMinVolume()));
 	// DMA-settings must be adjusted before setting the pinout
 	if (System_GetOperationMode() == OPMODE_BLUETOOTH_SOURCE || System_GetOperationMode() == OPMODE_BLUETOOTH_SINK) {
 		// 8 x 192 frames x 2ch x 32 bit = 12 KB DMA (default 16 x 256 = 32 KB), keeps internal heap for BT
@@ -852,6 +859,70 @@ bool AudioPlayer_PlayAnnouncement(const char *path) {
 	return true;
 }
 
+// Starts a jingle on the idle decoder. Its end-of-file reaches AudioPlayer_Loop() as a finished track
+// with no playlist, which simply leaves the player idle. Returns true if it is playing.
+static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume) {
+	if (audio == nullptr || path == nullptr || System_GetOperationMode() != OPMODE_NORMAL) {
+		return false;
+	}
+	if (!gFSystem.exists(path)) {
+		Log_Printf(LOGLEVEL_INFO, "Jingle not found (skipped): %s", path);
+		return false;
+	}
+	if (volume == 0) {
+		return false;
+	}
+	audio->setVolume(volume);
+	AudioPlayer_JingleActive = true;
+	if (!audio->connecttoFS(gFSystem, gFSystem.rawPath(path).c_str())) {
+		AudioPlayer_JingleActive = false;
+		audio->setVolume(AudioPlayer_CurrentVolume);
+		Log_Printf(LOGLEVEL_ERROR, "Jingle could not be played: %s", path);
+		return false;
+	}
+	Log_Printf(LOGLEVEL_NOTICE, "Jingle: %s", path);
+	return true;
+}
+
+void AudioPlayer_PlayStartupJingle(void) {
+#ifdef JINGLE_STARTUP
+	if (gPlayProperties.playMode == NO_PLAYLIST) {
+		// Right after boot the current volume is the (capped) boot volume: keep it, so that what comes
+		// next plays at the same level
+		AudioPlayer_StartJingle(JINGLE_STARTUP, AudioPlayer_CurrentVolume);
+	}
+#endif
+}
+
+void AudioPlayer_PlayShutdownJingle(void) {
+#ifdef JINGLE_SHUTDOWN
+	if (audio == nullptr || System_GetOperationMode() != OPMODE_NORMAL) {
+		return;
+	}
+	// Save the audiobook position exactly as AudioPlayer_Exit() would, before the decoder is reused
+	if (gPrefsSettings.getBool("savePosShutdown", false) && !gPlayProperties.pausePlay && (gPlayProperties.playMode == AUDIOBOOK || gPlayProperties.playMode == AUDIOBOOK_LOOP || gPlayProperties.playMode == AUDIOBOOK_RECURSIVE)) {
+		AudioPlayer_SetTrackControlNow(PAUSEPLAY);
+		AudioPlayer_Loop();
+	}
+	audio->stopSong();
+	gPlayProperties.pausePlay = true; // nothing is playing any more: AudioPlayer_Exit() must not save again
+
+	// Never louder than the initial volume, even after listening loud
+	if (!AudioPlayer_StartJingle(JINGLE_SHUTDOWN, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()))) {
+		return;
+	}
+	constexpr uint32_t jingleTimeoutMs = 5000; // backstop: never delay the shutdown for long
+	const uint32_t start = millis();
+	vTaskDelay(portTICK_PERIOD_MS * 50u);
+	while (audio->isRunning() && (millis() - start) < jingleTimeoutMs) {
+		vTaskDelay(portTICK_PERIOD_MS * 20u);
+	}
+	vTaskDelay(portTICK_PERIOD_MS * 150u); // let the I2S buffers drain before the amp is switched off
+	audio->stopSong();
+	AudioPlayer_JingleActive = false;
+#endif
+}
+
 // Set maxVolume depending on headphone-adjustment is enabled and headphone is/is not connected
 // Enable/disable PA/HP-amps initially
 void AudioPlayer_SetupVolumeAndAmps(void) {
@@ -969,8 +1040,9 @@ void AudioPlayer_Loop() {
 		if (newPlayListAvailable) {
 			newPlayListAvailable = false;
 			// A freshly tapped card supersedes a running announcement: there is no longer anything to
-			// return to, so drop it without restoring.
+			// return to, so drop it without restoring. Same for a jingle.
 			gPlayProperties.announcementActive = false;
+			AudioPlayer_JingleActive = false;
 			audio->stopSong();
 
 			// destroy the old playlist and assign the new one

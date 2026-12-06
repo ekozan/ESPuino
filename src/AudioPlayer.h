@@ -14,6 +14,12 @@
 #endif
 
 #define AUDIOPLAYER_VOLUME_MAX	21u
+
+// Upper bound for the volume ESPuino starts with after power-on, whatever the web interface says
+// (initial volume, or "remember last volume"). Default: no bound.
+#ifndef BOOT_VOLUME_MAX
+	#define BOOT_VOLUME_MAX AUDIOPLAYER_VOLUME_MAX
+#endif
 #define AUDIOPLAYER_VOLUME_MIN	0u
 #define AUDIOPLAYER_VOLUME_INIT 3u
 // Headroom the night-mode volume limit leaves above the volume that was in effect when night mode
@@ -130,6 +136,13 @@ void AudioPlayer_SetupVolumeAndAmps(void);
 // interruption is invisible. Returns false (and changes nothing) when there is nothing to interrupt,
 // the file is missing, or it cannot be opened. Call from the main loop task, like AudioPlayer_Cyclic().
 bool AudioPlayer_PlayAnnouncement(const char *path);
+// Optional jingles, enabled by defining JINGLE_STARTUP / JINGLE_SHUTDOWN (paths on the SD card).
+// A missing file is skipped silently. Startup plays at the boot volume, shutdown at most at the
+// initial volume.
+// Startup: returns immediately; the jingle is cut by the first card or playlist.
+// Shutdown: blocks until the jingle has ended (at most a few seconds), then returns.
+void AudioPlayer_PlayStartupJingle(void);
+void AudioPlayer_PlayShutdownJingle(void);
 bool Audio_Detect_Mode_HP(bool _state);
 void Audio_setTitle(const char *format, ...);
 time_t AudioPlayer_GetPlayTimeSinceStart(void);

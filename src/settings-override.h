@@ -162,6 +162,15 @@
 	// quand on repose la même (modifiable ensuite dans l'interface web)
 	#define PAUSE_WHEN_RFID_REMOVED_DEFAULT true
 
+	// Volume au démarrage plafonné (échelle 0-21), quels que soient le volume initial et
+	// « reprendre le dernier volume » réglés dans l'interface web
+	#define BOOT_VOLUME_MAX 5
+
+	// Jingles sur la carte SD (dossier jingles/ du dépôt). Fichier absent = pas de son.
+	// L'extinction ne sonne que sur demande (appui long, interface web), pas sur minuterie.
+	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"
+	#define JINGLE_SHUTDOWN "/jingles/extinction.mp3"
+
 	//#define CONTROLS_LOCKED_BY_DEFAULT			// If set the controls are locked at boot
 	#define INCLUDE_ROTARY_IN_CONTROLS_LOCK			// If set the rotary encoder is locked if controls are locked
 

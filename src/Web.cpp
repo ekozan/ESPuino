@@ -556,7 +556,7 @@ void webserverStart(void) {
 		// ESP-shutdown
 		wServer.on("/shutdown", HTTP_POST, [](AsyncWebServerRequest *request) {
 			request->send(200, "text/html", shutdownWebsite);
-			System_RequestSleep();
+			System_RequestSleepByUser();
 		});
 
 #ifdef CONFIG_FREERTOS_USE_TRACE_FACILITY
