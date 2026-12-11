@@ -5,10 +5,10 @@
     #include "Arduino.h"
 
     //######################### INFOS ####################################
-    /* Boîte à musique RFID : ESP32-S3-WROOM-1 N16R8 (clone DevKitC-1).
-    PCM5102 + PAM8403, RC522 en SPI, microSD 3,3 V en SPI (bus HSPI séparé),
-    3 boutons actifs à l'état bas, LiFePO4 mesurée par pont 100k/100k sur GPIO1.
-    À éviter : 0, 3, 45, 46 (strapping), 35-37 (PSRAM octale), 43/44 (UART), 48 (LED RGB).
+    /* RFID music box: ESP32-S3-WROOM-1 N16R8 (DevKitC-1 clone).
+    PCM5102 + PAM8403, RC522 on SPI, 3.3 V microSD on SPI (separate HSPI bus),
+    3 active-low buttons + KY-040 rotary encoder, LiFePO4 measured via a 100k/100k divider on GPIO1.
+    Avoid: 0, 3, 45, 46 (strapping), 35-37 (octal PSRAM), 43/44 (UART), 48 (RGB LED).
     */
 
     //################## GPIO-configuration ##############################
@@ -33,15 +33,15 @@
     #endif
 
     // RFID (via SPI)
-    #define RST_PIN                         99          // RST du RC522 relié au 3,3 V
+    #define RST_PIN                         99          // RC522 RST is tied to 3.3 V
     #define RFID_CS                         10          // GPIO for chip select (RFID)
     #define RFID_MOSI                       11          // GPIO for master out slave in (RFID)
     #define RFID_MISO                       13          // GPIO for master in slave out (RFID)
     #define RFID_SCK                        12          // GPIO for clock-signal (RFID)
 
     #if defined(RFID_READER_TYPE_RUNTIME) 
-        #define RFID_BUSY                   47          // PN5180 BUSY PIN (non câblé avec le RC522)
-        #define RFID_RST                    38          // PN5180 RESET PIN (non câblé avec le RC522)
+        #define RFID_BUSY                   47          // PN5180 BUSY PIN (not wired with the RC522)
+        #define RFID_RST                    38          // PN5180 RESET PIN (not wired with the RC522)
         #define RFID_IRQ                    99          // PN5180 IRQ PIN (only needed for low power card detection)
     #endif
     // I2S (DAC)
@@ -52,12 +52,12 @@
     // Rotary encoder
     #ifdef USEROTARY_ENABLE
         //#define REVERSE_ROTARY                        // To reverse encoder's direction; switching CLK / DT in hardware does the same
-        #define ROTARYENCODER_CLK           7           // rotary encoder's CLK (KY-040 alimenté en 3,3 V)
+        #define ROTARYENCODER_CLK           7           // rotary encoder's CLK (KY-040 powered from 3.3 V)
         #define ROTARYENCODER_DT            8           // rotary encoder's DT
     #endif
 
     // Amp enable (optional)
-    #define GPIO_PA_EN                      17          // SHDN du PAM8403 (+100 kΩ vers GND)
+    #define GPIO_PA_EN                      17          // PAM8403 SHDN (+100 kOhm to GND)
     //#define GPIO_HP_EN                      113         // To enable amp for headphones (GPIO or port-channel)
 
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)

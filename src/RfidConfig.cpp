@@ -17,6 +17,10 @@
 #include <PN5180.h>
 #include <PN5180ISO14443.h>
 
+#ifdef I2C_2_ENABLE
+extern TwoWire i2cBusTwo; // the bus the MFRC522 (I2C) reader actually runs on (ext_IIC_DATA / ext_IIC_CLK)
+#endif
+
 // Global variable for the current RFID reader type
 RfidReaderType activeRfidReaderType = RfidReaderType::TYPE_AUTO_DETECT; // Default to auto-detect
 #if defined(RFID_READER_TYPE_RUNTIME)
@@ -28,6 +32,7 @@ void RfidConfig_Init(void) {
 	// If auto-detect is selected, try to detect the reader
 	if ((activeRfidReaderType == RfidReaderType::TYPE_AUTO_DETECT) || (RfidConfig_IsReaderAvailable(activeRfidReaderType) == false)) {
 		Log_Println("RFID: Auto-detecting reader type...", LOGLEVEL_INFO);
+		const RfidReaderType configuredType = activeRfidReaderType;
 		RfidReaderType detectedType = RfidConfig_AutoDetectReader();
 		if (detectedType != RfidReaderType::TYPE_AUTO_DETECT) { // valid reader detected
 			activeRfidReaderType = detectedType;
@@ -35,8 +40,10 @@ void RfidConfig_Init(void) {
 			gPrefsRfid.putUChar("rfidReaderType", activeRfidReaderType);
 			Log_Printf(LOGLEVEL_INFO, "RFID: Detected reader type: %d", activeRfidReaderType);
 		} else {
+			// Nothing answers (reader missing or miswired): keep an explicitly configured type rather than
+			// switching to a reader that is not there, and fall back to PN5180 only for auto-detect.
 			Log_Println("RFID: Failed to auto-detect reader type, using default", LOGLEVEL_ERROR);
-			activeRfidReaderType = RfidReaderType::TYPE_PN5180; // Default to PN5180
+			activeRfidReaderType = (configuredType != RfidReaderType::TYPE_AUTO_DETECT) ? configuredType : RfidReaderType::TYPE_PN5180;
 		}
 	}
 
@@ -107,11 +114,29 @@ bool RfidConfig_IsReaderAvailable(RfidReaderType readerType) {
 			// Try to initialize MFRC522 via I2C and check if it responds
 			{
 				Log_Println("RFID: Checking MFRC522 (I2C)...", LOGLEVEL_DEBUG);
-				Wire.begin();
-				MFRC522_I2C mfrc522(MFRC522_ADDR, RST_PIN, &Wire);
+	#ifdef I2C_2_ENABLE
+				TwoWire &bus = i2cBusTwo; // already started in setup() on the configured pins
+	#else
+				TwoWire &bus = Wire;
+				bus.begin();
+	#endif
+				// Probe the address first: with nothing on the bus every register reads 0xFF, and
+				// MFRC522_I2C::PCD_Init() then waits forever for the PowerDown bit to clear
+				// ("PCD Still restarting after SoftReset"), hanging the boot.
+				bus.beginTransmission(MFRC522_ADDR);
+				if (bus.endTransmission() != 0) {
+					Log_Printf(LOGLEVEL_DEBUG, "RFID: no I2C device at 0x%02X", MFRC522_ADDR);
+	#ifndef I2C_2_ENABLE
+					bus.end();
+	#endif
+					return false;
+				}
+				MFRC522_I2C mfrc522(MFRC522_ADDR, RST_PIN, &bus);
 				mfrc522.PCD_Init();
 				byte version = mfrc522.PCD_ReadRegister(MFRC522_I2C::VersionReg);
-				Wire.end();
+	#ifndef I2C_2_ENABLE
+				bus.end();
+	#endif
 				Log_Printf(LOGLEVEL_DEBUG, "RFID: MFRC522 (I2C) version=0x%02X", version);
 
 				return (IsValidMfrc522Version(version));
