@@ -10,9 +10,13 @@ SORTIE dossier où créer le résultat (par défaut : à côté du pack)
 Résultat (copie : le pack d'origine n'est jamais modifié) :
 
     <Titre du pack>/
+        couverture.png                  image de couverture du pack
         01 - <Titre>/0 - titre.mp3      annonce du titre (audio du menu)
                      1 - histoire.mp3
+                     carte.png          image du menu, à imprimer pour la carte RFID
         02 - <Titre>/...
+
+ESPuino ignore les images dans ses playlists : elles ne gênent pas la lecture.
 
 Avec ce découpage, on peut associer dans l'interface web d'ESPuino :
   - le dossier du pack, mode « tous les titres, récursif »  -> tout le pack à la suite ;
@@ -26,6 +30,7 @@ dans story.json s'il n'est pas un identifiant, du tag ID3 « titre » du MP3, si
 Options :
     --titres FICHIER  fichier texte, un titre par ligne, dans l'ordre du menu
     --sans-titre      ne pas copier l'annonce du titre, seulement l'histoire
+    --sans-image      ne pas copier les images
     --plat            pas de sous-dossiers : « 01 - Titre.mp3 » directement dans le pack
     --simulation      affiche ce qui serait fait, sans rien copier
 
@@ -137,7 +142,7 @@ def title_for(index, title_node, story_node, pack, titles):
     return f"Histoire {index + 1:02d}"
 
 
-def convert(pack, output, titles, with_title, flat, dry_run):
+def convert(pack, output, titles, with_title, flat, dry_run, with_images=True):
     items = pack.stories()
     if not items:
         sys.exit("Aucune histoire trouvée dans story.json.")
@@ -145,13 +150,24 @@ def convert(pack, output, titles, with_title, flat, dry_run):
     root = output / clean_name(pack.title)
     print(f"Pack « {pack.title} » : {len(items)} histoires -> {root}")
 
+    def image_of(*nodes):
+        return next((n["image"] for n in nodes if n.get("image")), None)
+
     copies = []
+    cover = image_of(pack.start)
+    if with_images and cover:
+        copies.append((cover, root / ("couverture" + Path(cover).suffix.lower())))
     for i, (title_node, story_node) in enumerate(items):
         name = f"{i + 1:0{width}d} - {clean_name(title_for(i, title_node, story_node, pack, titles))}"
+        image = image_of(title_node, story_node) if with_images else None
         if flat:
             copies.append((story_node["audio"], root / f"{name}.mp3"))
+            if image:
+                copies.append((image, root / (name + Path(image).suffix.lower())))
             continue
         folder = root / name
+        if image:
+            copies.append((image, folder / ("carte" + Path(image).suffix.lower())))
         if with_title and title_node is not story_node and title_node.get("audio"):
             copies.append((title_node["audio"], folder / "0 - titre.mp3"))
         copies.append((story_node["audio"], folder / "1 - histoire.mp3"))
@@ -176,6 +192,7 @@ def main():
     parser.add_argument("sortie", type=Path, nargs="?", help="dossier de sortie (défaut : à côté du pack)")
     parser.add_argument("--titres", type=Path, help="fichier texte, un titre par ligne")
     parser.add_argument("--sans-titre", action="store_true", help="ne pas copier l'annonce du titre")
+    parser.add_argument("--sans-image", action="store_true", help="ne pas copier les images")
     parser.add_argument("--plat", action="store_true", help="tous les MP3 dans un seul dossier")
     parser.add_argument("--simulation", action="store_true", help="ne rien copier")
     args = parser.parse_args()
@@ -190,11 +207,11 @@ def main():
             found = next(Path(tmp).rglob("story.json"), None)
             if not found:
                 sys.exit("Pas de story.json dans le zip.")
-            convert(Pack(found.parent), output, titles, not args.sans_titre, args.plat, args.simulation)
+            convert(Pack(found.parent), output, titles, not args.sans_titre, args.plat, args.simulation, not args.sans_image)
     else:
         if not (args.pack / "story.json").is_file():
             sys.exit(f"Pas de story.json dans {args.pack}")
-        convert(Pack(args.pack), output, titles, not args.sans_titre, args.plat, args.simulation)
+        convert(Pack(args.pack), output, titles, not args.sans_titre, args.plat, args.simulation, not args.sans_image)
 
 
 if __name__ == "__main__":
