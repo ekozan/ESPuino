@@ -1,7 +1,8 @@
 // clang-format off
-// Boîte à musique RFID (ESP32-S3 N16R8) : remplace intégralement settings.h.
-// Différences avec settings.h : FR, sans MQTT/FTP/Neopixel/casque/encodeur/Bluetooth,
-// SD en SPI, RC522 SPI forcé, boutons Suivant/Précédent/Lecture, seuils LiFePO4.
+// RFID music box (ESP32-S3 N16R8): replaces settings.h entirely.
+// Differences from settings.h: French UI, no MQTT/FTP/Neopixel/headphone/Bluetooth,
+// SD on SPI, RC522 SPI forced, Next/Previous/Play buttons + rotary encoder, LiFePO4 thresholds,
+// pause on card removal, capped boot volume, startup/shutdown jingles.
 #ifndef __ESPUINO_SETTINGS_OVERRIDE_H__
 #define __ESPUINO_SETTINGS_OVERRIDE_H__
 	//######################### INFOS ####################################
@@ -57,7 +58,7 @@
 	// 1 = MFRC522 (SPI)
 	// 2 = MFRC522 (I2C)
 	// 3 = PN5180
-	#define RFID_READER_TYPE_RUNTIME 1    // MFRC522 (SPI) : évite la détection PN5180
+	#define RFID_READER_TYPE_RUNTIME 1    // MFRC522 (SPI): skips the PN5180 probe
 
 	#if defined(RFID_READER_TYPE_RUNTIME)
 		#define MFRC522_ADDR 0x28           // default I2C-address of MFRC522
@@ -158,16 +159,16 @@
 	#define BUTTON_4_ACTIVE_STATE 0
 	#define BUTTON_5_ACTIVE_STATE 0
 
-	// Boîte à musique : la lecture se met en pause quand on retire la carte et reprend
-	// quand on repose la même (modifiable ensuite dans l'interface web)
+	// Pause when the card is lifted, resume when the same card is put back
+	// (can still be changed in the web interface)
 	#define PAUSE_WHEN_RFID_REMOVED_DEFAULT true
 
-	// Volume au démarrage plafonné (échelle 0-21), quels que soient le volume initial et
-	// « reprendre le dernier volume » réglés dans l'interface web
+	// Cap on the boot volume (0-21 scale), whatever the initial volume and
+	// "use last volume after reboot" settings in the web interface
 	#define BOOT_VOLUME_MAX 5
 
-	// Jingles sur la carte SD (dossier jingles/ du dépôt). Fichier absent = pas de son.
-	// L'extinction ne sonne que sur demande (appui long, interface web), pas sur minuterie.
+	// Jingles on the SD card (see jingles/ in the repo). Missing file = no sound.
+	// The shutdown jingle only plays on request (long press, web interface), never on timers.
 	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"
 	#define JINGLE_SHUTDOWN "/jingles/extinction.mp3"
 
