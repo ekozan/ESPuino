@@ -2,15 +2,19 @@
 """Convertit un pack d'histoires STUdio / Lunii (story.json + assets/) pour ESPuino.
 
 Usage :
-    python studio_vers_espuino.py PACK [SORTIE] [options]
+    python studio_vers_espuino.py SOURCE [SORTIE] [options]
 
-PACK   dossier contenant story.json et assets/, ou le .zip du pack
-SORTIE dossier où créer le résultat (par défaut : à côté du pack)
+SOURCE un pack (dossier contenant story.json et assets/, ou son .zip),
+       ou un dossier quelconque : il est alors fouillé récursivement et chaque
+       story.json (ou .zip contenant un story.json) trouvé est converti.
+SORTIE dossier où créer le résultat. Par défaut : à côté du pack pour un pack
+       seul, ou SOURCE/ESPuino pour une recherche récursive.
 
-Résultat (copie : le pack d'origine n'est jamais modifié) :
+Résultat, un dossier par pack (copie : les packs d'origine ne sont jamais modifiés) :
 
     <Titre du pack>/
-        couverture.png                  image de couverture du pack
+        couverture.png                  thumbnail.png du pack s'il existe, sinon
+                                        l'image du premier écran
         01 - <Titre>/0 - titre.mp3      annonce du titre (audio du menu)
                      1 - histoire.mp3
                      carte.png          image du menu, à imprimer pour la carte RFID
@@ -27,8 +31,12 @@ Les titres viennent, dans l'ordre : de --titres (un titre par ligne), du nom du 
 dans story.json s'il n'est pas un identifiant, du tag ID3 « titre » du MP3, sinon
 « Histoire 01 », « Histoire 02 »…
 
+Un pack dont le dossier de sortie existe déjà est sauté (on peut relancer le
+script après avoir ajouté des packs : seuls les nouveaux sont convertis).
+
 Options :
     --titres FICHIER  fichier texte, un titre par ligne, dans l'ordre du menu
+                      (seulement quand on convertit un seul pack)
     --sans-titre      ne pas copier l'annonce du titre, seulement l'histoire
     --sans-image      ne pas copier les images
     --plat            pas de sous-dossiers : « 01 - Titre.mp3 » directement dans le pack
@@ -43,9 +51,14 @@ import shutil
 import sys
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+
+class PackError(Exception):
+    """A pack that cannot be converted: reported, then the next pack is processed."""
 
 
 def clean_name(text, max_len=60):
@@ -97,6 +110,17 @@ class Pack:
         self.stages = {n["uuid"]: n for n in story["stageNodes"]}
         self.actions = {a["id"]: a for a in story["actionNodes"]}
         self.start = next((n for n in story["stageNodes"] if n.get("squareOne")), story["stageNodes"][0])
+        self.thumbnail = next((p for p in folder.iterdir() if p.stem.lower() == "thumbnail" and p.is_file()), None)
+
+    @staticmethod
+    def is_story(node):
+        """A story plays by itself and can be paused; a menu waits for OK / the wheel.
+        Newer packs say it in "type", older ones (type "stage") only in controlSettings."""
+        kind = node.get("type")
+        if kind in ("story", "cover", "menu"):
+            return kind == "story"
+        cs = node.get("controlSettings", {})
+        return bool(cs.get("autoplay") and (cs.get("pause") or not cs.get("ok"))) or "duration" in node
 
     def options(self, transition):
         """Stage nodes an okTransition leads to."""
@@ -115,13 +139,15 @@ class Pack:
                 if node["uuid"] in seen:
                     continue
                 seen.add(node["uuid"])
-                if node.get("type") == "story" or (
-                    node.get("type") is None and node.get("controlSettings", {}).get("autoplay")
-                ):
+                if self.is_story(node):
                     if node.get("audio"):
                         result.append((title_node or node, node))
-                else:  # menu: its audio announces the title of what follows
-                    walk(self.options(node.get("okTransition")), node)
+                else:
+                    # A menu with a single choice ("Une pomme pour deux" -> its story) announces
+                    # the title of what follows. A menu with several choices ("Choisis ton
+                    # histoire") does not: each choice then carries its own title.
+                    children = self.options(node.get("okTransition"))
+                    walk(children, node if len(children) == 1 else None)
 
         walk(self.options(self.start.get("okTransition")), None)
         return result
@@ -145,7 +171,7 @@ def title_for(index, title_node, story_node, pack, titles):
 def convert(pack, output, titles, with_title, flat, dry_run, with_images=True):
     items = pack.stories()
     if not items:
-        sys.exit("Aucune histoire trouvée dans story.json.")
+        raise PackError("aucune histoire trouvée dans story.json")
     width = max(2, len(str(len(items))))
     root = output / clean_name(pack.title)
     print(f"Pack « {pack.title} » : {len(items)} histoires -> {root}")
@@ -154,8 +180,10 @@ def convert(pack, output, titles, with_title, flat, dry_run, with_images=True):
         return next((n["image"] for n in nodes if n.get("image")), None)
 
     copies = []
-    cover = image_of(pack.start)
-    if with_images and cover:
+    if with_images and pack.thumbnail:
+        copies.append((pack.thumbnail, root / ("couverture" + pack.thumbnail.suffix.lower())))
+    elif with_images and image_of(pack.start):
+        cover = image_of(pack.start)
         copies.append((cover, root / ("couverture" + Path(cover).suffix.lower())))
     for i, (title_node, story_node) in enumerate(items):
         name = f"{i + 1:0{width}d} - {clean_name(title_for(i, title_node, story_node, pack, titles))}"
@@ -172,46 +200,106 @@ def convert(pack, output, titles, with_title, flat, dry_run, with_images=True):
             copies.append((title_node["audio"], folder / "0 - titre.mp3"))
         copies.append((story_node["audio"], folder / "1 - histoire.mp3"))
 
-    missing = [src for src, _ in copies if not (pack.assets / src).is_file()]
+    copies = [(pack.assets / src if isinstance(src, str) else src, dst) for src, dst in copies]
+    missing = [src.name for src, _ in copies if not src.is_file()]
     if missing:
-        sys.exit(f"Fichiers absents de assets/ : {', '.join(missing[:5])}" + (" …" if len(missing) > 5 else ""))
-    if root.exists() and any(root.iterdir()) and not dry_run:
-        sys.exit(f"Le dossier de sortie existe déjà et n'est pas vide : {root}")
+        raise PackError(f"fichiers absents de assets/ : {', '.join(missing[:5])}" + (" …" if len(missing) > 5 else ""))
+    if root.exists() and any(root.iterdir()):
+        raise PackError(f"déjà converti, sauté ({root.name} existe et n'est pas vide)")
 
     for src, dst in copies:
         print(f"  {dst.relative_to(output)}")
         if not dry_run:
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(pack.assets / src, dst)
-    print("Simulation : rien n'a été copié." if dry_run else "Terminé. Copie ce dossier à la racine de la carte SD.")
+            shutil.copy2(src, dst)
+
+
+@contextmanager
+def open_pack(path):
+    """Pack from a folder holding story.json, or from a .zip (extracted to a temporary folder)."""
+    if path.is_dir():
+        yield Pack(path)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            with zipfile.ZipFile(path) as z:
+                z.extractall(tmp)
+        except zipfile.BadZipFile:
+            raise PackError("zip illisible")
+        found = sorted(Path(tmp).rglob("story.json"), key=lambda p: len(p.parts))
+        if not found:
+            raise PackError("pas de story.json dans le zip")
+        yield Pack(found[0].parent)
+
+
+def find_packs(source, output):
+    """Every pack under source: folders holding story.json, and .zip files holding one."""
+    packs = []
+    for path in sorted(source.rglob("*")):
+        if output in path.parents or path == output:
+            continue
+        if path.name == "story.json" and path.is_file():
+            packs.append(path.parent)
+        elif path.suffix.lower() == ".zip" and path.is_file():
+            try:
+                with zipfile.ZipFile(path) as z:
+                    if any(Path(n).name == "story.json" for n in z.namelist()):
+                        packs.append(path)
+            except zipfile.BadZipFile:
+                pass
+    return packs
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Convertit un pack STUdio/Lunii pour ESPuino.")
-    parser.add_argument("pack", type=Path, help="dossier (story.json + assets/) ou .zip du pack")
-    parser.add_argument("sortie", type=Path, nargs="?", help="dossier de sortie (défaut : à côté du pack)")
-    parser.add_argument("--titres", type=Path, help="fichier texte, un titre par ligne")
+    parser = argparse.ArgumentParser(description="Convertit des packs STUdio/Lunii pour ESPuino.")
+    parser.add_argument("source", type=Path, help="pack (dossier ou .zip) ou dossier à fouiller récursivement")
+    parser.add_argument("sortie", type=Path, nargs="?", help="dossier de sortie")
+    parser.add_argument("--titres", type=Path, help="fichier texte, un titre par ligne (un seul pack)")
     parser.add_argument("--sans-titre", action="store_true", help="ne pas copier l'annonce du titre")
     parser.add_argument("--sans-image", action="store_true", help="ne pas copier les images")
-    parser.add_argument("--plat", action="store_true", help="tous les MP3 dans un seul dossier")
+    parser.add_argument("--plat", action="store_true", help="tous les MP3 d'un pack dans un seul dossier")
     parser.add_argument("--simulation", action="store_true", help="ne rien copier")
     args = parser.parse_args()
 
-    titles = args.titres.read_text(encoding="utf-8").splitlines() if args.titres else []
-    output = (args.sortie or args.pack.resolve().parent).resolve()
-
-    if args.pack.is_file() and args.pack.suffix.lower() == ".zip":
-        with tempfile.TemporaryDirectory() as tmp:
-            with zipfile.ZipFile(args.pack) as z:
-                z.extractall(tmp)
-            found = next(Path(tmp).rglob("story.json"), None)
-            if not found:
-                sys.exit("Pas de story.json dans le zip.")
-            convert(Pack(found.parent), output, titles, not args.sans_titre, args.plat, args.simulation, not args.sans_image)
+    source = args.source.resolve()
+    if not source.exists():
+        sys.exit(f"Introuvable : {source}")
+    single = source.is_file() or (source / "story.json").is_file()
+    if single:
+        packs = [source]
+        output = (args.sortie or source.parent).resolve()
     else:
-        if not (args.pack / "story.json").is_file():
-            sys.exit(f"Pas de story.json dans {args.pack}")
-        convert(Pack(args.pack), output, titles, not args.sans_titre, args.plat, args.simulation, not args.sans_image)
+        output = (args.sortie or source / "ESPuino").resolve()
+        packs = find_packs(source, output)
+        if not packs:
+            sys.exit(f"Aucun story.json trouvé dans {source}")
+        print(f"{len(packs)} pack(s) trouvé(s) dans {source}\n")
+
+    titles = args.titres.read_text(encoding="utf-8").splitlines() if args.titres else []
+    if titles and len(packs) > 1:
+        print("--titres ignoré : il ne s'applique qu'à un seul pack.\n")
+        titles = []
+
+    done, failed = 0, 0
+    for path in packs:
+        try:
+            with open_pack(path) as pack:
+                convert(pack, output, titles, not args.sans_titre, args.plat, args.simulation, not args.sans_image)
+            done += 1
+        except PackError as e:
+            print(f"  !! {path.name} : {e}")
+            failed += 1
+        except (OSError, ValueError, KeyError) as e:
+            print(f"  !! {path.name} : story.json illisible ({e})")
+            failed += 1
+        print()
+
+    print(f"{done} pack(s) converti(s), {failed} sauté(s) ou en erreur -> {output}")
+    if args.simulation:
+        print("Simulation : rien n'a été copié.")
+    elif done:
+        print("Copie le contenu de ce dossier à la racine de la carte SD.")
+    sys.exit(1 if failed and not done else 0)
 
 
 if __name__ == "__main__":
