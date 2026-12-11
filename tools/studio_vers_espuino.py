@@ -6,7 +6,9 @@ Usage :
 
 SOURCE un pack (dossier contenant story.json et assets/, ou son .zip),
        ou un dossier quelconque : il est alors fouillé récursivement et chaque
-       story.json (ou .zip contenant un story.json) trouvé est converti.
+       story.json trouvé est converti. Les .zip sont ouverts au passage (même
+       s'ils contiennent plusieurs packs, ou d'autres zips) : ils sont décompressés
+       dans un dossier temporaire, effacé ensuite ; le zip lui-même n'est pas modifié.
 SORTIE dossier où créer le résultat. Par défaut : à côté du pack pour un pack
        seul, ou SOURCE/ESPuino pour une recherche récursive.
 
@@ -51,7 +53,6 @@ import shutil
 import sys
 import tempfile
 import zipfile
-from contextlib import contextmanager
 from pathlib import Path
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
@@ -101,12 +102,12 @@ def id3_title(path):
 
 
 class Pack:
-    def __init__(self, folder):
+    def __init__(self, folder, name=None):
         self.folder = folder
         self.assets = folder / "assets"
         with open(folder / "story.json", encoding="utf-8") as f:
             story = json.load(f)
-        self.title = story.get("title") or folder.name
+        self.title = (story.get("title") or "").strip() or name or folder.name
         self.stages = {n["uuid"]: n for n in story["stageNodes"]}
         self.actions = {a["id"]: a for a in story["actionNodes"]}
         self.start = next((n for n in story["stageNodes"] if n.get("squareOne")), story["stageNodes"][0])
@@ -214,40 +215,82 @@ def convert(pack, output, titles, with_title, flat, dry_run, with_images=True):
             shutil.copy2(src, dst)
 
 
-@contextmanager
-def open_pack(path):
-    """Pack from a folder holding story.json, or from a .zip (extracted to a temporary folder)."""
-    if path.is_dir():
-        yield Pack(path)
-        return
-    with tempfile.TemporaryDirectory() as tmp:
-        try:
-            with zipfile.ZipFile(path) as z:
-                z.extractall(tmp)
-        except zipfile.BadZipFile:
-            raise PackError("zip illisible")
-        found = sorted(Path(tmp).rglob("story.json"), key=lambda p: len(p.parts))
-        if not found:
-            raise PackError("pas de story.json dans le zip")
-        yield Pack(found[0].parent)
+MAX_ZIP_DEPTH = 3  # zip inside a zip inside a zip
 
 
-def find_packs(source, output):
-    """Every pack under source: folders holding story.json, and .zip files holding one."""
+def zip_is_candidate(path):
+    """A .zip worth extracting: it holds a story.json, or other zips that may."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return any(Path(n).name.lower() == "story.json" or n.lower().endswith(".zip") for n in z.namelist())
+    except (zipfile.BadZipFile, OSError):
+        print(f"  !! {path.name} : zip illisible, ignoré")
+        return False
+
+
+def find_packs(source, output=None):
+    """Packs directly reachable under source: folders holding story.json, and .zip
+    files that hold a pack (or more zips). The output folder is never searched."""
     packs = []
     for path in sorted(source.rglob("*")):
-        if output in path.parents or path == output:
+        if output and (path == output or output in path.parents):
             continue
-        if path.name == "story.json" and path.is_file():
+        if path.name.lower() == "story.json" and path.is_file():
             packs.append(path.parent)
-        elif path.suffix.lower() == ".zip" and path.is_file():
+        elif path.suffix.lower() == ".zip" and path.is_file() and zip_is_candidate(path):
+            packs.append(path)
+    return packs
+
+
+class Converter:
+    def __init__(self, output, titles, options):
+        self.output, self.titles, self.options = output, titles, options
+        self.done = self.failed = 0
+
+    def run(self, path, label, depth=0):
+        """Convert a pack folder, or every pack inside a .zip (extracted to a temporary
+        folder, deleted afterwards; zips inside the zip are opened too)."""
+        if path.is_dir():
+            self.run_dir(path, label, path.name)
+            return
+        if depth >= MAX_ZIP_DEPTH:
+            self.fail(label, "trop de zips imbriqués")
+            return
+        print(f"Décompression de {label}…")
+        with tempfile.TemporaryDirectory() as tmp:
             try:
                 with zipfile.ZipFile(path) as z:
-                    if any(Path(n).name == "story.json" for n in z.namelist()):
-                        packs.append(path)
-            except zipfile.BadZipFile:
-                pass
-    return packs
+                    z.extractall(tmp)
+            except (zipfile.BadZipFile, OSError) as e:
+                self.fail(label, f"zip illisible ({e})")
+                return
+            inner = find_packs(Path(tmp))
+            if not inner:
+                self.fail(label, "aucun story.json dans le zip")
+                return
+            for sub in inner:
+                rel = sub.relative_to(tmp)
+                sub_label = label if str(rel) == "." else f"{label}/{rel.as_posix()}"
+                if sub.is_file():
+                    self.run(sub, sub_label, depth + 1)
+                else:
+                    # A pack at the root of the zip is named after the zip (used only
+                    # when story.json has no title).
+                    self.run_dir(sub, sub_label, path.stem if str(rel) == "." else sub.name)
+
+    def run_dir(self, folder, label, name):
+        try:
+            convert(Pack(folder, name), self.output, self.titles, *self.options)
+            self.done += 1
+        except PackError as e:
+            self.fail(label, e)
+        except (OSError, ValueError, KeyError) as e:
+            self.fail(label, f"story.json illisible ({e})")
+        print()
+
+    def fail(self, label, reason):
+        print(f"  !! {label} : {reason}")
+        self.failed += 1
 
 
 def main():
@@ -264,6 +307,8 @@ def main():
     source = args.source.resolve()
     if not source.exists():
         sys.exit(f"Introuvable : {source}")
+    if source.is_file() and not zip_is_candidate(source):
+        sys.exit(f"Ce fichier n'est pas un zip contenant un story.json : {source}")
     single = source.is_file() or (source / "story.json").is_file()
     if single:
         packs = [source]
@@ -273,26 +318,17 @@ def main():
         packs = find_packs(source, output)
         if not packs:
             sys.exit(f"Aucun story.json trouvé dans {source}")
-        print(f"{len(packs)} pack(s) trouvé(s) dans {source}\n")
+        print(f"{len(packs)} pack(s) ou zip(s) trouvé(s) dans {source}\n")
 
     titles = args.titres.read_text(encoding="utf-8").splitlines() if args.titres else []
-    if titles and len(packs) > 1:
+    if titles and (len(packs) > 1 or packs[0].is_file()):
         print("--titres ignoré : il ne s'applique qu'à un seul pack.\n")
         titles = []
 
-    done, failed = 0, 0
+    conv = Converter(output, titles, (not args.sans_titre, args.plat, args.simulation, not args.sans_image))
     for path in packs:
-        try:
-            with open_pack(path) as pack:
-                convert(pack, output, titles, not args.sans_titre, args.plat, args.simulation, not args.sans_image)
-            done += 1
-        except PackError as e:
-            print(f"  !! {path.name} : {e}")
-            failed += 1
-        except (OSError, ValueError, KeyError) as e:
-            print(f"  !! {path.name} : story.json illisible ({e})")
-            failed += 1
-        print()
+        conv.run(path, path.name)
+    done, failed = conv.done, conv.failed
 
     print(f"{done} pack(s) converti(s), {failed} sauté(s) ou en erreur -> {output}")
     if args.simulation:
