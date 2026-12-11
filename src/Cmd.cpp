@@ -365,7 +365,7 @@ void Cmd_Action(const uint16_t mod) {
 		}
 
 		case CMD_SLEEPMODE: {
-			System_RequestSleep();
+			System_RequestSleepByUser();
 			break;
 		}
 

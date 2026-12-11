@@ -9,6 +9,9 @@ void System_Init(void);
 void System_Cyclic(void);
 void System_UpdateActivityTimer(void);
 void System_RequestSleep(void);
+// Like System_RequestSleep(), for a shutdown asked for by a person (button, web interface): plays the
+// shutdown jingle if one is configured. Timers and battery shutdowns stay silent (child asleep).
+void System_RequestSleepByUser(void);
 void System_Restart(void);
 // True once a restart or sleep/shutdown has been requested but not yet acted
 // on (System_Cyclic() only runs the actual restart/sleep from loop() - a

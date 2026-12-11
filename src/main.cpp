@@ -159,6 +159,9 @@ void setup() {
 	// Needs power first
 	SdCard_Init();
 
+	// Plays while WiFi & co. start up; a card applied meanwhile simply cuts it
+	AudioPlayer_PlayStartupJingle();
+
 	// welcome message
 	Serial.print(logo);
 

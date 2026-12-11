@@ -88,8 +88,15 @@ void System_UpdateActivityTimer(void) {
 	System_LastTimeActiveTimestamp = millis();
 }
 
+static bool System_PlayShutdownJingle = false;
+
 void System_RequestSleep(void) {
 	System_GoToSleep = true;
+}
+
+void System_RequestSleepByUser(void) {
+	System_PlayShutdownJingle = true;
+	System_RequestSleep();
 }
 
 bool System_SetSleepTimer(uint8_t minutes) {
@@ -309,6 +316,9 @@ void System_DeepSleepManager(void) {
 
 		System_Sleeping = true;
 		Log_Println(goToSleepNow, LOGLEVEL_NOTICE);
+		if (System_PlayShutdownJingle) {
+			AudioPlayer_PlayShutdownJingle();
+		}
 		// prepare power down (shutdown common modules)
 		System_PreparePowerDown();
 		// switch off power

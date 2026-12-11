@@ -5,8 +5,10 @@
     #include "Arduino.h"
 
     //######################### INFOS ####################################
-    /* This is not a develboard-specific config-file. It's intended for your own use.
-    It's been originally derived from lolin32, but just change it according your needs!
+    /* Boîte à musique RFID : ESP32-S3-WROOM-1 N16R8 (clone DevKitC-1).
+    PCM5102 + PAM8403, RC522 en SPI, microSD 3,3 V en SPI (bus HSPI séparé),
+    3 boutons actifs à l'état bas, LiFePO4 mesurée par pont 100k/100k sur GPIO1.
+    À éviter : 0, 3, 45, 46 (strapping), 35-37 (PSRAM octale), 43/44 (UART), 48 (LED RGB).
     */
 
     //################## GPIO-configuration ##############################
@@ -22,47 +24,47 @@
         //  (MISO)     2  D0
     #else
         // uSD-card-reader (via SPI)
-        #define SPISD_CS                    15          // GPIO for chip select (SD)
+        #define SPISD_CS                    39          // GPIO for chip select (SD)
         #ifndef SINGLE_SPI_ENABLE
-            #define SPISD_MOSI              13          // GPIO for master out slave in (SD) => not necessary for single-SPI
-            #define SPISD_MISO              16          // GPIO for master in slave ou (SD) => not necessary for single-SPI
-            #define SPISD_SCK               14          // GPIO for clock-signal (SD) => not necessary for single-SPI
+            #define SPISD_MOSI              41          // GPIO for master out slave in (SD) => not necessary for single-SPI
+            #define SPISD_MISO              42          // GPIO for master in slave ou (SD) => not necessary for single-SPI
+            #define SPISD_SCK               40          // GPIO for clock-signal (SD) => not necessary for single-SPI
         #endif
     #endif
 
     // RFID (via SPI)
-    #define RST_PIN                         99          // Not necessary but has to be set anyway; so let's use a dummy-number
-    #define RFID_CS                         21          // GPIO for chip select (RFID)
-    #define RFID_MOSI                       23          // GPIO for master out slave in (RFID)
-    #define RFID_MISO                       19          // GPIO for master in slave out (RFID)
-    #define RFID_SCK                        18          // GPIO for clock-signal (RFID)
+    #define RST_PIN                         99          // RST du RC522 relié au 3,3 V
+    #define RFID_CS                         10          // GPIO for chip select (RFID)
+    #define RFID_MOSI                       11          // GPIO for master out slave in (RFID)
+    #define RFID_MISO                       13          // GPIO for master in slave out (RFID)
+    #define RFID_SCK                        12          // GPIO for clock-signal (RFID)
 
     #if defined(RFID_READER_TYPE_RUNTIME) 
-        #define RFID_BUSY                   16          // PN5180 BUSY PIN
-        #define RFID_RST                    22          // PN5180 RESET PIN
-        #define RFID_IRQ                    39          // PN5180 IRQ PIN (only needed for low power card detection)
+        #define RFID_BUSY                   47          // PN5180 BUSY PIN (non câblé avec le RC522)
+        #define RFID_RST                    38          // PN5180 RESET PIN (non câblé avec le RC522)
+        #define RFID_IRQ                    99          // PN5180 IRQ PIN (only needed for low power card detection)
     #endif
     // I2S (DAC)
-    #define I2S_DOUT                        25          // Digital out (I2S)
-    #define I2S_BCLK                        27          // BCLK (I2S)
-    #define I2S_LRC                         26          // LRC (I2S)
+    #define I2S_DOUT                        6           // Digital out (I2S)
+    #define I2S_BCLK                        4           // BCLK (I2S)
+    #define I2S_LRC                         5           // LRC (I2S)
 
     // Rotary encoder
     #ifdef USEROTARY_ENABLE
         //#define REVERSE_ROTARY                        // To reverse encoder's direction; switching CLK / DT in hardware does the same
-        #define ROTARYENCODER_CLK           34          // rotary encoder's CLK
-        #define ROTARYENCODER_DT            35          // Info: Lolin D32 / Lolin D32 pro 35 are using 35 for battery-voltage-monitoring!
+        #define ROTARYENCODER_CLK           7           // rotary encoder's CLK (KY-040 alimenté en 3,3 V)
+        #define ROTARYENCODER_DT            8           // rotary encoder's DT
     #endif
 
     // Amp enable (optional)
-    //#define GPIO_PA_EN                      112         // To enable amp for loudspeaker (GPIO or port-channel)
+    #define GPIO_PA_EN                      17          // SHDN du PAM8403 (+100 kΩ vers GND)
     //#define GPIO_HP_EN                      113         // To enable amp for headphones (GPIO or port-channel)
 
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)
-    #define NEXT_BUTTON                      4          // Button 0: GPIO to detect next
-    #define PREVIOUS_BUTTON                  2          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
-    #define PAUSEPLAY_BUTTON                 0          // Button 2: GPIO to detect pause/play
-    #define ROTARYENCODER_BUTTON            32          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
+    #define NEXT_BUTTON                     15          // Button 0: GPIO to detect next
+    #define PREVIOUS_BUTTON                 16          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
+    #define PAUSEPLAY_BUTTON                14          // Button 2: GPIO to detect pause/play
+    #define ROTARYENCODER_BUTTON             9          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
     #define BUTTON_4                        99          // Button 4: unnamed optional button
     #define BUTTON_5                        99          // Button 5: unnamed optional button
 
@@ -76,23 +78,23 @@
 
     // I2C-configuration (necessary for RC522 [only via i2c - not spi!] or port-expander)
     #ifdef I2C_2_ENABLE
-        #define ext_IIC_CLK                 4           // i2c-SCL (clock)
-        #define ext_IIC_DATA                2           // i2c-SDA (data)
+        #define ext_IIC_CLK                 18          // i2c-SCL (clock)
+        #define ext_IIC_DATA                21          // i2c-SDA (data)
     #endif
 
     // Wake-up button => this also is the interrupt-pin if port-expander is enabled!
     // Please note: only RTC-GPIOs (0, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33, 34, 35, 36, 39, 99) can be used! Set to 99 to DISABLE.
     // Please note #2: this button can be used as interrupt-pin for port-expander. If so, all pins connected to port-expander can wake up ESPuino.
-    #define WAKEUP_BUTTON                   ROTARYENCODER_BUTTON // Defines the button that is used to wake up ESPuino from deepsleep.
+    #define WAKEUP_BUTTON                   PAUSEPLAY_BUTTON // Defines the button that is used to wake up ESPuino from deepsleep.
 
     // (optional) Power-control
-    #define POWER                           17          // GPIO used to drive transistor-circuit, that switches off peripheral devices while ESP32-deepsleep
+    //#define POWER                         17          // GPIO used to drive transistor-circuit, that switches off peripheral devices while ESP32-deepsleep
     #ifdef POWER
         //#define INVERT_POWER                          // If enabled, use inverted logic for POWER circuit, that means peripherals are turned off by writing HIGH
     #endif
 
     // (optional) Neopixel
-    #define LED_PIN                         12          // GPIO for Neopixel-signaling
+    //#define LED_PIN                       12          // GPIO for Neopixel-signaling
 
     // (optinal) Headphone-detection
     #ifdef HEADPHONE_ADJUST_ENABLE
@@ -102,7 +104,7 @@
 
 	// (optional) Monitoring of battery-voltage via ADC
 	#ifdef MEASURE_BATTERY_VOLTAGE
-		#define VOLTAGE_READ_PIN	35		        // GPIO used to monitor battery-voltage.
+		#define VOLTAGE_READ_PIN	1 		        // GPIO used to monitor battery-voltage.
 		constexpr float s_offsetVoltage = 0.00;		// DEFAULT ONLY - the correction is configured in the web UI (General -> Battery) and stored in NVS. This value is just the first-boot seed / fallback.
 		constexpr uint16_t rdiv1 = 100;			    // Rdiv1 of voltage-divider (kOhms)
 		constexpr uint16_t rdiv2 = 100;			    // Rdiv2 of voltage-divider (kOhms) => used to measure voltage via ADC!
