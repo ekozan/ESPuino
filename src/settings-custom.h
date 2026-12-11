@@ -41,7 +41,7 @@
 
     #if defined(RFID_READER_TYPE_RUNTIME) 
         #define RFID_BUSY                   47          // PN5180 BUSY PIN (non câblé avec le RC522)
-        #define RFID_RST                    7           // PN5180 RESET PIN (non câblé avec le RC522)
+        #define RFID_RST                    38          // PN5180 RESET PIN (non câblé avec le RC522)
         #define RFID_IRQ                    99          // PN5180 IRQ PIN (only needed for low power card detection)
     #endif
     // I2S (DAC)
@@ -52,8 +52,8 @@
     // Rotary encoder
     #ifdef USEROTARY_ENABLE
         //#define REVERSE_ROTARY                        // To reverse encoder's direction; switching CLK / DT in hardware does the same
-        #define ROTARYENCODER_CLK           34          // rotary encoder's CLK
-        #define ROTARYENCODER_DT            35          // Info: Lolin D32 / Lolin D32 pro 35 are using 35 for battery-voltage-monitoring!
+        #define ROTARYENCODER_CLK           7           // rotary encoder's CLK (KY-040 alimenté en 3,3 V)
+        #define ROTARYENCODER_DT            8           // rotary encoder's DT
     #endif
 
     // Amp enable (optional)
@@ -64,7 +64,7 @@
     #define NEXT_BUTTON                     15          // Button 0: GPIO to detect next
     #define PREVIOUS_BUTTON                 16          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
     #define PAUSEPLAY_BUTTON                14          // Button 2: GPIO to detect pause/play
-    #define ROTARYENCODER_BUTTON            99          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
+    #define ROTARYENCODER_BUTTON             9          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
     #define BUTTON_4                        99          // Button 4: unnamed optional button
     #define BUTTON_5                        99          // Button 5: unnamed optional button
 

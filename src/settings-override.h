@@ -39,7 +39,7 @@
 	//#define HEADPHONE_ADJUST_ENABLE         // Used to adjust (lower) volume for optional headphone-pcb (refer maxVolumeSpeaker / maxVolumeHeadphone) and to enable stereo (headphones are always stereo, even if mono-playback is enabled via GUI)
 	#define SHUTDOWN_IF_SD_BOOT_FAILS       // Will put ESP to deepsleep if boot fails due to SD. Really recommend this if there's in battery-mode no other way to restart ESP! Interval adjustable via deepsleepTimeAfterBootFails.
 	#define MEASURE_BATTERY_VOLTAGE         // Enables battery-measurement via GPIO (ADC) and voltage-divider
-	//#define USEROTARY_ENABLE                // If rotary-encoder is used (don't forget to review WAKEUP_BUTTON if you disable this feature!)
+	#define USEROTARY_ENABLE                  // If rotary-encoder is used (don't forget to review WAKEUP_BUTTON if you disable this feature!)
 	//#define BLUETOOTH_ENABLE                // If enabled and bluetooth-mode is active, you can stream to your ESPuino or to a headset via bluetooth (a2dp-sink & a2dp-source). Note: This feature consumes a lot of resources and the available flash/ram might not be sufficient.
 	//#define IR_CONTROL_ENABLE             // Enables remote control (https://forum.espuino.de/t/neues-feature-fernsteuerung-per-infrarot-fernbedienung/265)
 	//#define HALLEFFECT_SENSOR_ENABLE      // Support for hallsensor. For fine-tuning please adjust HallEffectSensor.h Please note: only user-support provided (https://forum.espuino.de/t/magnetische-hockey-tags/1449/35)
@@ -99,14 +99,14 @@
 	#define BUTTON_0_SHORT    CMD_NEXTTRACK
 	#define BUTTON_1_SHORT    CMD_PREVTRACK
 	#define BUTTON_2_SHORT    CMD_PLAYPAUSE
-	#define BUTTON_3_SHORT    CMD_NOTHING
+	#define BUTTON_3_SHORT    CMD_PLAYPAUSE
 	#define BUTTON_4_SHORT    CMD_NOTHING
 	#define BUTTON_5_SHORT    CMD_NOTHING
 
 	#define BUTTON_0_LONG     CMD_VOLUMEUP
 	#define BUTTON_1_LONG     CMD_VOLUMEDOWN
 	#define BUTTON_2_LONG     CMD_SLEEPMODE
-	#define BUTTON_3_LONG     CMD_NOTHING
+	#define BUTTON_3_LONG     CMD_SLEEPMODE
 	#define BUTTON_4_LONG     CMD_NOTHING
 	#define BUTTON_5_LONG     CMD_NOTHING
 
