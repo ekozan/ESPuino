@@ -20,6 +20,10 @@
 #ifndef BOOT_VOLUME_MAX
 	#define BOOT_VOLUME_MAX AUDIOPLAYER_VOLUME_MAX
 #endif
+// Headphone volume limit used until one is saved in the web interface. Default: no limit.
+#ifndef HEADPHONE_MAX_VOLUME_DEFAULT
+	#define HEADPHONE_MAX_VOLUME_DEFAULT AUDIOPLAYER_VOLUME_MAX
+#endif
 #define AUDIOPLAYER_VOLUME_MIN	0u
 #define AUDIOPLAYER_VOLUME_INIT 3u
 // Headroom the night-mode volume limit leaves above the volume that was in effect when night mode
