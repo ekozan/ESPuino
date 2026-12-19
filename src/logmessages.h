@@ -272,4 +272,7 @@ extern const char mediaHubCardAdopted[];
 extern const char mediaHubAdoptWriteFailed[];
 extern const char mediaHubHubUnreachable[];
 extern const char mediaHubReportedPending[];
+extern const char mediaHubRequest[];
+extern const char mediaHubTransportError[];
+extern const char mediaHubHubRejected[];
 extern const char trackCommandQueueFull[];
