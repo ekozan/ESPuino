@@ -1167,6 +1167,7 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 
 	String espId = MediaHub_GetEspId();
 	String url = MediaHub_BuildBaseUrl(hostPort) + "/" + espId + "/card/" + String(cardId) + "/manifest.json";
+	Log_Printf(LOGLEVEL_NOTICE, mediaHubRequest, url.c_str());
 
 	HTTPClient http;
 	http.setConnectTimeout(MediaHub_ConnectTimeoutMs);
@@ -1181,7 +1182,7 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 	if (httpCode <= 0) {
 		// Transport-level failure (no route, connection refused, timeout, ...):
 		// never block, just report and bail (concept §14).
-		Log_Println(mediaHubNotReachable, LOGLEVEL_ERROR);
+		Log_Printf(LOGLEVEL_ERROR, mediaHubTransportError, url.c_str(), HTTPClient::errorToString(httpCode).c_str());
 		System_IndicateError();
 		http.end();
 		return;
@@ -1424,29 +1425,39 @@ bool MediaHub_SetShowDirEnabled(bool enabled) {
 
 enum class MediaHubProbeResult {
 	Found, // hub has an assigned card and returned its manifest
-	NotAssigned, // hub answered, but doesn't have this card (it's pending there now)
+	NotAssigned, // hub answered 404: it doesn't have this card (it's pending there now)
+	Rejected, // something answered, but not with 200/404 (redirect, proxy, auth, wrong service...)
 	Unreachable, // no answer at all -- transport level
 };
 
-static MediaHubProbeResult MediaHub_ProbeCard(const String &base, const char *cardId) {
+static MediaHubProbeResult MediaHub_ProbeCard(const String &base, const char *cardId, int &httpCode) {
 	const String url = MediaHub_BuildBaseUrl(base) + "/" + MediaHub_GetEspId() + "/card/" + String(cardId) + "/manifest.json";
+	Log_Printf(LOGLEVEL_NOTICE, mediaHubRequest, url.c_str());
 
 	HTTPClient http;
 	http.setConnectTimeout(MediaHub_ConnectTimeoutMs);
 	http.setTimeout(MediaHub_ReadTimeoutMs);
+	httpCode = 0;
 	if (!http.begin(url)) {
 		return MediaHubProbeResult::Unreachable;
 	}
-	const int httpCode = http.GET();
+	httpCode = http.GET();
 	http.end();
 
 	if (httpCode <= 0) {
+		Log_Printf(LOGLEVEL_NOTICE, mediaHubTransportError, url.c_str(), HTTPClient::errorToString(httpCode).c_str());
 		return MediaHubProbeResult::Unreachable;
 	}
 	// Only a transport failure counts as "unreachable". A 404 is the hub
 	// answering properly -- it just doesn't have this card (yet) -- and must
-	// never get the hub skipped for the rest of the session.
-	return (httpCode == HTTP_CODE_OK) ? MediaHubProbeResult::Found : MediaHubProbeResult::NotAssigned;
+	// never get the hub skipped for the rest of the session. Anything else
+	// (a 301 to https, a reverse proxy's 403, another service on that port)
+	// means the request never reached the hub's card handler, so the card is
+	// NOT pending there: say so instead of reporting it as noted.
+	if (httpCode == HTTP_CODE_OK) {
+		return MediaHubProbeResult::Found;
+	}
+	return (httpCode == HTTP_CODE_NOT_FOUND) ? MediaHubProbeResult::NotAssigned : MediaHubProbeResult::Rejected;
 }
 
 bool MediaHub_TryAdoptUnknownCard(const char *cardId) {
@@ -1461,13 +1472,18 @@ bool MediaHub_TryAdoptUnknownCard(const char *cardId) {
 	for (const MediaHubServer &server : servers) {
 		const String base = String(server.https ? "https://" : "http://") + server.hostPort;
 
-		const MediaHubProbeResult probe = MediaHub_ProbeCard(base, cardId);
+		int httpCode = 0;
+		const MediaHubProbeResult probe = MediaHub_ProbeCard(base, cardId, httpCode);
 		if (probe == MediaHubProbeResult::Unreachable) {
 			// Asked again on the next unknown card, deliberately. A hub only ever
 			// learns of a new card through this very request, so sidelining one
 			// that failed once would cost exactly the feature this is here for --
 			// and an unknown card has no playback to interrupt anyway.
 			Log_Printf(LOGLEVEL_NOTICE, mediaHubHubUnreachable, base.c_str());
+			continue;
+		}
+		if (probe == MediaHubProbeResult::Rejected) {
+			Log_Printf(LOGLEVEL_ERROR, mediaHubHubRejected, base.c_str(), httpCode);
 			continue;
 		}
 		if (probe == MediaHubProbeResult::NotAssigned) {
