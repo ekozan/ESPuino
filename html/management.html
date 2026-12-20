@@ -1517,6 +1517,30 @@
 							</div>
 							<div class="row mb-2 align-items-center">
 								<div class="col-sm-4 d-flex align-items-center gap-2">
+									<label for="speakerAttenuation" class="col-form-label"
+										data-i18n="general.volume.speakerAtten"></label>
+									<a class="link-secondary" data-bs-toggle="popover"
+										data-i18n="[data-bs-content]general.volume.speakerAttenExp" tabindex="0"><i
+											class="fas fa-circle-question"></i></a>
+								</div>
+								<div class="col-sm-8">
+									<div class="slider-container">
+										<div class="float-end" style="padding-left: 30px">
+											<i class="col-auto fas fa-volume-up fa-2x icon-pos"></i>
+										</div>
+										<div class="slider-container-inner">
+											<input data-provide="slider" type="number" data-slider-min="0" data-slider-max="40"
+												min="0" max="40" class="form-control" id="speakerAttenuation"
+												name="speakerAttenuation" required>
+										</div>
+										<div class="float-end" style="padding-left: 10px">
+											<i class="col-auto fas fa-volume-down fa-2x icon-pos"></i>
+										</div>
+									</div>
+								</div>
+							</div>
+							<div class="row mb-2 align-items-center">
+								<div class="col-sm-4 d-flex align-items-center gap-2">
 									<label for="maxVolumeHeadphone" class="col-form-label"
 										data-i18n="general.volume.headphoneMax"></label>
 									<a class="link-secondary" data-bs-toggle="popover"
@@ -4629,6 +4653,7 @@
 				$('#minVolume').bootstrapSlider('setValue', genSettings.minVolume);
 				$('#maxVolumeSpeaker').bootstrapSlider('setValue', genSettings.maxVolumeSp);
 				$('#maxVolumeHeadphone').bootstrapSlider('setValue', genSettings.maxVolumeHp);
+				$('#speakerAttenuation').bootstrapSlider('setValue', genSettings.spkAtten ?? 0);
 				$('#inactivityTime').bootstrapSlider('setValue', genSettings.sleepInactivity);
 				$('#jumpOffset').val(genSettings.jumpOffset);
 				$('#rotSeekStep').val(genSettings.rotSeekStep);
@@ -5283,6 +5308,7 @@
 					minVolume: Number($('#minVolume').val()),
 					maxVolumeSp: Number($('#maxVolumeSpeaker').val()),
 					maxVolumeHp: Number($('#maxVolumeHeadphone').val()),
+					spkAtten: Number($('#speakerAttenuation').val()),
 					sleepInactivity: Number($('#inactivityTime').val()),
 					jumpOffset: Number($('#jumpOffset').val()),
 					rotSeekStep: Number($('#rotSeekStep').val()),
@@ -6017,6 +6043,7 @@
 			Slider_AddStepper('minVolume', 1);
 			Slider_AddStepper('maxVolumeSpeaker', 1);
 			Slider_AddStepper('maxVolumeHeadphone', 1);
+			Slider_AddStepper('speakerAttenuation', 1);
 			// LED brightness
 			Slider_AddStepper('initBrightness', 1);
 			Slider_AddStepper('nightBrightness', 1);

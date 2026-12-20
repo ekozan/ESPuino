@@ -804,6 +804,9 @@ WebsocketCodeType JSONToSettings(JsonObject doc) {
 		success = success && (gPrefsSettings.putBool("nightVolLimit", generalObj["nightVolLimit"].as<bool>()) != 0);
 		success = success && (gPrefsSettings.putBool("recoverVolBoot", generalObj["recoverVolBoot"].as<bool>()) != 0);
 		success = success && (gPrefsSettings.putUChar("volumeCurve", generalObj["volumeCurve"].as<uint8_t>()) != 0);
+		if (generalObj["spkAtten"].is<uint8_t>()) {
+			success = success && (gPrefsSettings.putUChar("spkAtten", std::min<uint8_t>(generalObj["spkAtten"].as<uint8_t>(), SPEAKER_ATTENUATION_DB_MAX)) != 0);
+		}
 		success = success && (gPrefsRfid.putUChar("rfidReaderType", generalObj["rfidReaderType"].as<uint8_t>()) != 0);
 		success = success && (gPrefsRfid.putBool("pn5180Lpcd", generalObj["pn5180Lpcd"].as<bool>()) != 0);
 		success = success && (gPrefsRfid.putUChar("mfrc522Gain", generalObj["mfrc522Gain"].as<uint8_t>()) != 0);
@@ -859,6 +862,9 @@ WebsocketCodeType JSONToSettings(JsonObject doc) {
 		// ceiling it was armed with (or none), so the setting never changes the limit under way.
 		AudioPlayer_SetNightVolumeLimitEnabled(generalObj["nightVolLimit"].as<bool>());
 		AudioPlayer_SetVolumeCurve(generalObj["volumeCurve"].as<uint8_t>());
+		if (generalObj["spkAtten"].is<uint8_t>()) {
+			AudioPlayer_SetSpeakerAttenuation(generalObj["spkAtten"].as<uint8_t>());
+		}
 
 		gPlayProperties.newPlayMono = generalObj["playMono"].as<bool>();
 		gPlayProperties.SavePlayPosRfidChange = generalObj["savePosRfidChge"].as<bool>();
@@ -1277,6 +1283,7 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		generalObj["rotSeekStep"].set(gPrefsSettings.getUChar("rotSeekStep", SEEK_STEP_ROTARY_DEFAULT)); // seconds per detent when seeking via a rotary gesture
 		generalObj["jumpOffset"].set(gPrefsSettings.getUChar("jumpOffset", SEEK_STEP_BUTTON_DEFAULT)); // seconds to jump per button press when seeking
 		generalObj["playMono"].set(gPrefsSettings.getBool("playMono", false));
+		generalObj["spkAtten"].set(gPrefsSettings.getUChar("spkAtten", SPEAKER_ATTENUATION_DB_DEFAULT));
 		generalObj["savePosShutdown"].set(gPrefsSettings.getBool("savePosShutdown", false)); // SAVE_PLAYPOS_BEFORE_SHUTDOWN
 		generalObj["savePosRfidChge"].set(gPrefsSettings.getBool("savePosRfidChge", false)); // SAVE_PLAYPOS_WHEN_RFID_CHANGE
 		generalObj["savePosInterval"].set(gPrefsSettings.getUShort("savePosIntv", 0)); // SAVE_PLAYPOS_INTERVAL (periodic checkpoint seconds, 0 = off)
@@ -1459,6 +1466,7 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		genSettings["maxVolumeHp"].set(18u); // gPrefsSettings.getUInt("maxVolumeHp", 0));
 		genSettings["sleepInactivity"].set(10u); // System_MaxInactivityTime
 		genSettings["playMono"].set(false); // PLAY_MONO_SPEAKER
+		genSettings["spkAtten"].set(SPEAKER_ATTENUATION_DB_DEFAULT);
 		genSettings["savePosShutdown"].set(false); // SAVE_PLAYPOS_BEFORE_SHUTDOWN
 		genSettings["savePosRfidChge"].set(false); // SAVE_PLAYPOS_WHEN_RFID_CHANGE
 		genSettings["savePosInterval"].set(0); // SAVE_PLAYPOS_INTERVAL (periodic checkpoint seconds, 0 = off)
