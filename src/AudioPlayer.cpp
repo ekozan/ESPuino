@@ -389,7 +389,46 @@ void AudioPlayer_SetVolumeCurve(uint8_t curve) {
 	AudioPlayer_VolumeCurve = curve;
 }
 
+// Speaker attenuation (see SPEAKER_ATTENUATION_DB_DEFAULT): configured value, and whether it applies right now
+// (false while headphones are connected). Read by Audio_GetVolume() on the audio task, hence atomics.
+static std::atomic<uint8_t> AudioPlayer_SpeakerAttenuationDb {SPEAKER_ATTENUATION_DB_DEFAULT};
+static std::atomic<bool> AudioPlayer_SpeakerAttenuationActive {true};
+
+float Audio_GetVolume(float t);
+
+// Has the audio library recompute its gain from the curve now, instead of at the next volume change.
+static void AudioPlayer_RefreshVolumeCurve() {
+	if (audio != nullptr) {
+		audio->setVolumeCurve(Audio_GetVolume);
+	}
+}
+
+void AudioPlayer_SetSpeakerAttenuation(uint8_t db) {
+	AudioPlayer_SpeakerAttenuationDb = std::min<uint8_t>(db, SPEAKER_ATTENUATION_DB_MAX);
+	AudioPlayer_RefreshVolumeCurve();
+}
+
+// Speaker attenuation on when playing through the speaker, off for (wired or Bluetooth) headphones.
+static void AudioPlayer_UpdateSpeakerAttenuation(bool headphones) {
+	AudioPlayer_SpeakerAttenuationActive = !headphones;
+	AudioPlayer_RefreshVolumeCurve();
+}
+
+static float AudioPlayer_CurveDb(float t);
+
+// Volume-curve callback of the audio library: dB for t = volume / steps, between -60 and 0 dB. With speaker
+// attenuation the curve is squeezed linearly into -60 ... -N dB: the lowest step stays as quiet as before,
+// the highest one is N dB below full scale, and all steps in between stay distinct.
 float Audio_GetVolume(float t) {
+	const float dB = AudioPlayer_CurveDb(t);
+	const uint8_t attenuation = AudioPlayer_SpeakerAttenuationDb;
+	if (!AudioPlayer_SpeakerAttenuationActive || attenuation == 0) {
+		return dB;
+	}
+	return -60.0f + (dB + 60.0f) * (60.0f - attenuation) / 60.0f;
+}
+
+static float AudioPlayer_CurveDb(float t) {
 	uint8_t curve_type = AudioPlayer_VolumeCurve;
 
 	// 1. Safety Checks
@@ -600,6 +639,7 @@ void AudioPlayer_Init(void) {
 
 	audio->setVolumeSteps(AUDIOPLAYER_VOLUME_MAX);
 	AudioPlayer_SetVolumeCurve(gPrefsSettings.getUChar("volumeCurve", 0));
+	AudioPlayer_SpeakerAttenuationDb = std::min<uint8_t>(gPrefsSettings.getUChar("spkAtten", SPEAKER_ATTENUATION_DB_DEFAULT), SPEAKER_ATTENUATION_DB_MAX);
 	audio->setVolumeCurve(Audio_GetVolume);
 	audio->setVolume(AudioPlayer_CurrentVolume);
 	audio->forceMono(gPlayProperties.currentPlayMono);
@@ -931,6 +971,7 @@ void AudioPlayer_SetupVolumeAndAmps(void) {
 
 #ifndef HEADPHONE_ADJUST_ENABLE
 	AudioPlayer_MaxVolume = AudioPlayer_MaxVolumeSpeaker;
+	AudioPlayer_UpdateSpeakerAttenuation(false);
 	// If automatic HP-detection is not used, we enabled both (PA / HP) if defined
 	#ifdef GPIO_PA_EN
 	Port_Write(GPIO_PA_EN, true, true);
@@ -940,6 +981,7 @@ void AudioPlayer_SetupVolumeAndAmps(void) {
 	#endif
 #else
 
+	AudioPlayer_UpdateSpeakerAttenuation(AudioPlayer_IsHeadphoneModeActive());
 	if (!AudioPlayer_IsHeadphoneModeActive()) {
 		AudioPlayer_MaxVolume = AudioPlayer_MaxVolumeSpeaker; // 1 if headphone is not connected
 	#ifdef GPIO_PA_EN
@@ -993,6 +1035,7 @@ void AudioPlayer_HeadphoneVolumeManager(void) {
 			Port_Write(GPIO_HP_EN, true, false);
 	#endif
 		}
+		AudioPlayer_UpdateSpeakerAttenuation(AudioPlayer_IsHeadphoneModeActive());
 		AudioPlayer_HeadphoneLastDetectionState = currentHeadPhoneDetectionState;
 		AudioPlayer_HeadphoneLastDetectionTimestamp = millis();
 		Log_Printf(LOGLEVEL_INFO, maxVolumeSet, AudioPlayer_MaxVolume);

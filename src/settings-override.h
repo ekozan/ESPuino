@@ -171,6 +171,10 @@
 	// The speaker amp (PAM8403) is muted while headphones are plugged in.
 	#define HEADPHONE_MAX_VOLUME_DEFAULT 8
 
+	// Speaker-only attenuation in dB (0-40) until another value is saved in the web interface: the PAM8403
+	// clips around step 8 of 21 without it. Not applied with headphones.
+	#define SPEAKER_ATTENUATION_DB_DEFAULT 21
+
 	// Jingles on the SD card (see jingles/ in the repo). Missing file = no sound.
 	// The shutdown jingle only plays on request (long press, web interface), never on timers.
 	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"

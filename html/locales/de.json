@@ -537,10 +537,12 @@
 			"restart": "Nach dem Einschalten",
 			"min": "Minimal",
 			"speakerMax": "Maximal (Lautsprecher)",
+			"speakerAtten": "Lautsprecher-Absenkung (dB)",
 			"headphoneMax": "Maximal (Kopfhörer)",
 			"restartExp": "Lautstärke, mit der ESPuino nach dem Einschalten startet (sofern 'Letzte Lautstärke merken' nicht aktiviert ist).",
 			"minExp": "Kleinste einstellbare Lautstärke. Verhindert, dass ESPuino ganz stummgeschaltet werden kann - z. B. damit Kinder ihn nicht versehentlich lautlos drehen. Muss kleiner als beide Maximallautstärken sein. Wird erst nach einem Neustart wirksam.",
 			"speakerMaxExp": "Maximal erlaubte Lautstärke bei Wiedergabe über den Lautsprecher.",
+			"speakerAttenExp": "Senkt den Lautsprecher bei der höchsten Stufe um so viele dB ab und verteilt alle Stufen auf den verbleibenden Bereich. Hilfreich, wenn der Verstärker deutlich unter dem Maximum übersteuert (knistert). 0 = aus. Wirkt nicht bei angeschlossenem Kopfhörer.",
 			"headphoneMaxExp": "Maximal erlaubte Lautstärke bei Wiedergabe über Kopfhörer."
 		},
 		"equalizer": {
