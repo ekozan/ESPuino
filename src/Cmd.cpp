@@ -9,6 +9,7 @@
 #include "Ftp.h"
 #include "Led.h"
 #include "Log.h"
+#include "MediaHub.h"
 #include "Mqtt.h"
 #include "Queues.h"
 #include "System.h"
@@ -366,6 +367,15 @@ void Cmd_Action(const uint16_t mod) {
 
 		case CMD_SLEEPMODE: {
 			System_RequestSleepByUser();
+			break;
+		}
+
+		case CMD_MEDIAHUB_CANCEL: {
+			if (MediaHub_CancelSync()) {
+				System_IndicateOk();
+			} else {
+				System_IndicateError(); // nothing to cancel
+			}
 			break;
 		}
 

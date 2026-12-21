@@ -9,6 +9,7 @@
 #include "Ftp.h"
 #include "Led.h"
 #include "Log.h"
+#include "MediaHub.h"
 #include "MemX.h"
 #include "Mqtt.h"
 #include "Port.h"
@@ -261,6 +262,7 @@ void System_SleepHandler(void) {
 
 // prepare power down
 void System_PreparePowerDown(void) {
+	MediaHub_Exit(); // before the SD card goes away under a running download
 	Web_Exit();
 	AudioPlayer_Exit();
 

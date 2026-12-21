@@ -474,10 +474,12 @@ static void AudioPlayer_ApplyTone(int8_t gainLowPass, int8_t gainBandPass, int8_
 struct AudioPlayer_PlaylistRequest {
 	char path[255];
 	uint32_t playMode;
+	uint32_t lastPlayPos;
+	uint16_t trackLastPlayed;
 };
 static QueueHandle_t AudioPlayer_PlaylistRequestQueue = NULL;
 
-bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMode) {
+bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMode, const uint32_t _lastPlayPos, const uint16_t _trackLastPlayed) {
 	if (AudioPlayer_PlaylistRequestQueue == NULL || _itemToPlay == nullptr) {
 		return false;
 	}
@@ -487,6 +489,8 @@ bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMo
 	}
 	strncpy(request.path, _itemToPlay, sizeof(request.path));
 	request.playMode = _playMode;
+	request.lastPlayPos = _lastPlayPos;
+	request.trackLastPlayed = _trackLastPlayed;
 	xQueueOverwrite(AudioPlayer_PlaylistRequestQueue, &request);
 	return true;
 }
@@ -494,7 +498,7 @@ bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMo
 static void AudioPlayer_HandlePlaylistRequest(void) {
 	AudioPlayer_PlaylistRequest request;
 	if (AudioPlayer_PlaylistRequestQueue != NULL && xQueueReceive(AudioPlayer_PlaylistRequestQueue, &request, 0) == pdPASS) {
-		AudioPlayer_SetPlaylist(request.path, 0, request.playMode, 0);
+		AudioPlayer_SetPlaylist(request.path, request.lastPlayPos, request.playMode, request.trackLastPlayed);
 	}
 }
 
