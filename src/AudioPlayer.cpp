@@ -495,6 +495,34 @@ bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMo
 	return true;
 }
 
+static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume);
+
+// Jingle requested from another task (MediaHub sync). The decoder is only touched by the audio task.
+static std::atomic<const char *> AudioPlayer_JingleRequestPath {nullptr};
+static std::atomic<uint32_t> AudioPlayer_JingleRequestMs {0};
+
+void AudioPlayer_RequestJingle(const char *path) {
+	if (path == nullptr) {
+		return;
+	}
+	AudioPlayer_JingleRequestMs = millis();
+	AudioPlayer_JingleRequestPath = path;
+}
+
+static void AudioPlayer_HandleJingleRequest(void) {
+	const char *path = AudioPlayer_JingleRequestPath.load();
+	if (path == nullptr) {
+		return;
+	}
+	if (audio != nullptr && !audio->isRunning()) {
+		AudioPlayer_JingleRequestPath = nullptr;
+		// Never louder than the initial volume
+		AudioPlayer_StartJingle(path, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()));
+	} else if (millis() - AudioPlayer_JingleRequestMs.load() > 2000) {
+		AudioPlayer_JingleRequestPath = nullptr; // something is playing: stay quiet
+	}
+}
+
 static void AudioPlayer_HandlePlaylistRequest(void) {
 	AudioPlayer_PlaylistRequest request;
 	if (AudioPlayer_PlaylistRequestQueue != NULL && xQueueReceive(AudioPlayer_PlaylistRequestQueue, &request, 0) == pdPASS) {
@@ -710,6 +738,7 @@ void AudioPlayer_Cyclic(void) {
 	}
 
 	AudioPlayer_HandlePlaylistRequest();
+	AudioPlayer_HandleJingleRequest();
 
 	// Actual loop stuff
 	AudioPlayer_Loop();

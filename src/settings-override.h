@@ -179,6 +179,7 @@
 	// The shutdown jingle only plays on request (long press, web interface), never on timers.
 	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"
 	#define JINGLE_SHUTDOWN "/jingles/extinction.mp3"
+	#define JINGLE_DOWNLOAD "/jingles/telechargement.mp3" // MediaHub download running (start + card tapped meanwhile)
 
 	//#define CONTROLS_LOCKED_BY_DEFAULT			// If set the controls are locked at boot
 	#define INCLUDE_ROTARY_IN_CONTROLS_LOCK			// If set the rotary encoder is locked if controls are locked

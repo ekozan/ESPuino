@@ -155,6 +155,9 @@ bool AudioPlayer_PlayAnnouncement(const char *path);
 // Shutdown: blocks until the jingle has ended (at most a few seconds), then returns.
 void AudioPlayer_PlayStartupJingle(void);
 void AudioPlayer_PlayShutdownJingle(void);
+// Thread-safe: asks the audio task to play a short jingle (path on the SD card) if the player is
+// idle within the next 2 s. Never interrupts playback. Missing file = silent.
+void AudioPlayer_RequestJingle(const char *path);
 bool Audio_Detect_Mode_HP(bool _state);
 void Audio_setTitle(const char *format, ...);
 time_t AudioPlayer_GetPlayTimeSinceStart(void);

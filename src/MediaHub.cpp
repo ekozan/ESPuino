@@ -43,9 +43,18 @@ static constexpr size_t MediaHub_DownloadBufferSize = 16384;
 // tapped while this is true gets a "busy" error instead of being processed.
 static volatile bool MediaHub_DownloadBusy = false;
 
+// "Download in progress" sound: when a download starts and whenever a card
+// is tapped while it runs (the box has no LEDs to show it).
+static void MediaHub_PlayBusyJingle() {
+#ifdef JINGLE_DOWNLOAD
+	AudioPlayer_RequestJingle(JINGLE_DOWNLOAD);
+#endif
+}
+
 struct MediaHub_BusyGuard {
 	MediaHub_BusyGuard() {
 		MediaHub_DownloadBusy = true;
+		MediaHub_PlayBusyJingle();
 		// Full WiFi power for the duration of the download - same win the
 		// upload path gets from System_PauseTasksDuringUpload(). Deliberately
 		// not reusing that function: it also suspends Led_Task and the RFID
@@ -1341,8 +1350,12 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 	if (MediaHub_JobRunning) {
 		if (MediaHub_RunningCardId == job.cardId && !MediaHub_HasPendingJob) {
 			// Same card again: let the running sync finish instead of restarting it.
+			const bool downloading = MediaHub_DownloadBusy;
 			xSemaphoreGive(MediaHub_JobMutex);
 			Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
+			if (downloading) {
+				MediaHub_PlayBusyJingle();
+			}
 			return;
 		}
 		if (MediaHub_DownloadBusy) {
@@ -1351,6 +1364,7 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 			xSemaphoreGive(MediaHub_JobMutex);
 			Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
 			System_IndicateError();
+			MediaHub_PlayBusyJingle();
 			return;
 		}
 		MediaHub_PendingJob = job;
