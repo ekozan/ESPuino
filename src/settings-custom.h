@@ -57,7 +57,7 @@
     #endif
 
     // Amp enable (optional)
-    #define GPIO_PA_EN                      17          // PAM8403 SHDN (+100 kOhm to GND)
+    #define GPIO_PA_EN                      17          // Amp power switch: 2N7002 (gate 100 kOhm to GND) driving the AO3401 that feeds the PAM8403
     //#define GPIO_HP_EN                      113         // To enable amp for headphones (GPIO or port-channel)
 
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)
@@ -88,9 +88,9 @@
     #define WAKEUP_BUTTON                   PAUSEPLAY_BUTTON // Defines the button that is used to wake up ESPuino from deepsleep.
 
     // (optional) Power-control
-    //#define POWER                         17          // GPIO used to drive transistor-circuit, that switches off peripheral devices while ESP32-deepsleep
+    #define POWER                           48          // P-MOSFET (AO3401, gate 100 kOhm to VSYS) feeding PCM5102, RC522 and SD while awake
     #ifdef POWER
-        //#define INVERT_POWER                          // If enabled, use inverted logic for POWER circuit, that means peripherals are turned off by writing HIGH
+        #define INVERT_POWER                            // LOW = peripherals on; HIGH (or floating in deep sleep) = off
     #endif
 
     // (optional) Neopixel
