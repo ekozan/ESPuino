@@ -138,6 +138,7 @@ void Rfid_PreferenceLookupHandler(void) {
 					// a chance to interpret _file (concept: mediahub-konzept.md §8).
 					MediaHub_HandleCardTapped(gCurrentRfidTagId, _file, _lastPlayPos, _trackLastPlayed);
 				} else {
+					MediaHub_OtherCardApplied(); // a download in progress carries on silently
 					AudioPlayer_SetPlaylist(_file, _lastPlayPos, _playMode, _trackLastPlayed);
 				}
 			}

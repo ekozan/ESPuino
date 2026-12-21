@@ -263,6 +263,8 @@ extern const char mediaHubDownloadTransferError[];
 extern const char mediaHubDownloadRenameError[];
 extern const char mediaHubDownloadRate[];
 extern const char mediaHubDownloadAbortedForRestart[];
+extern const char mediaHubDownloadCancelled[];
+extern const char mediaHubSyncCancelled[];
 extern const char mediaHubResyncComplete[];
 extern const char mediaHubVerifyFailed[];
 extern const char mediaHubPlayingAfterSync[];
