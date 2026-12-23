@@ -113,6 +113,8 @@ void recoverLastRfidPlayedFromNvs(bool force) {
 }
 
 void setup() {
+	// Power latch: hold the regulator before anything else, the button only powers us for ~2 s
+	Power_LatchHold();
 	Log_Init();
 	Queues_Init();
 

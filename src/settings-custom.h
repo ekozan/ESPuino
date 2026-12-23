@@ -63,7 +63,7 @@
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)
     #define NEXT_BUTTON                     15          // Button 0: GPIO to detect next
     #define PREVIOUS_BUTTON                 16          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
-    #define PAUSEPLAY_BUTTON                14          // Button 2: GPIO to detect pause/play
+    #define PAUSEPLAY_BUTTON                18          // Button 2: GPIO to detect pause/play (via D4 1N5817, cathode on the button side)
     #define ROTARYENCODER_BUTTON             9          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
     #define BUTTON_4                        99          // Button 4: unnamed optional button
     #define BUTTON_5                        99          // Button 5: unnamed optional button
@@ -88,10 +88,11 @@
     #define WAKEUP_BUTTON                   PAUSEPLAY_BUTTON // Defines the button that is used to wake up ESPuino from deepsleep.
 
     // (optional) Power-control
-    #define POWER                           48          // P-MOSFET (AO3401, gate 100 kOhm to VSYS) feeding PCM5102, RC522 and SD while awake
-    #ifdef POWER
-        #define INVERT_POWER                            // LOW = peripherals on; HIGH (or floating in deep sleep) = off
-    #endif
+    // Power latch: the Play button pulls the gate of Q1 (AO3401) low, which enables the TPS63020.
+    // The ESP then keeps it on by driving POWER HIGH (2N7002 Q2 holds the gate low) and releases it to
+    // switch the whole box off. Deep sleep is only a fallback (FORCE jumper fitted).
+    #define POWER                           48          // HIGH = keep the TPS63020 enabled
+    #define POWER_LATCH
 
     // (optional) Neopixel
     //#define LED_PIN                       12          // GPIO for Neopixel-signaling
