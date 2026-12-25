@@ -357,6 +357,77 @@ static std::optional<Playlist *> SdCard_ParseM3UPlaylist(File file) {
 	return playlist;
 }
 
+String SdCard_PlaylistCachePath(const String &dir) {
+	String d = dir;
+	while (d.length() > 1 && d.endsWith("/")) {
+		d.remove(d.length() - 1);
+	}
+	return (d == "/" ? String("") : d) + "/.playlist";
+}
+
+void SdCard_InvalidatePlaylistCache(const String &path) {
+	String p = path;
+	while (p.length() > 1 && p.endsWith("/")) {
+		p.remove(p.length() - 1);
+	}
+	while (p.length() > 0) {
+		const String cache = SdCard_PlaylistCachePath(p);
+		if (gFSystem.exists(cache)) {
+			gFSystem.remove(cache);
+			Log_Printf(LOGLEVEL_DEBUG, "Playlist cache removed: %s", cache.c_str());
+		}
+		if (p == "/") {
+			break;
+		}
+		const int slash = p.lastIndexOf('/');
+		p = slash <= 0 ? String("/") : p.substring(0, slash);
+	}
+}
+
+// Fills `playlist` from the folder's ".playlist" with what a directory walk would have found:
+// supported audio files at most `maxDepth` sub-folders below `dir`.
+// Returns 1 if the cache was used, 0 if there is none, -1 when out of memory (playlist freed).
+static int SdCard_LoadPlaylistCache(const char *dir, const uint8_t maxDepth, Playlist *playlist) {
+	File cache = gFSystem.open(SdCard_PlaylistCachePath(dir));
+	if (!cache || cache.isDirectory()) {
+		return 0;
+	}
+	String line = cache.readStringUntil('\n');
+	line.trim();
+	if (line != SdCard_PlaylistCacheHeader) {
+		cache.close();
+		return 0;
+	}
+	String prefix = dir;
+	while (prefix.length() > 1 && prefix.endsWith("/")) {
+		prefix.remove(prefix.length() - 1);
+	}
+	if (prefix != "/") {
+		prefix += "/";
+	}
+	playlist->reserve(64);
+	while (cache.available()) {
+		line = cache.readStringUntil('\n');
+		line.trim();
+		if (line.isEmpty() || !line.startsWith(prefix) || !fileValid(line.c_str())) {
+			continue;
+		}
+		uint8_t depth = 0;
+		for (size_t i = prefix.length(); i < line.length(); i++) {
+			depth += line[i] == '/';
+		}
+		if (depth > maxDepth) {
+			continue;
+		}
+		if (!SdCard_allocAndSave(playlist, line)) {
+			cache.close();
+			return -1; // OOM: SdCard_allocAndSave() already freed the playlist
+		}
+	}
+	cache.close();
+	return 1;
+}
+
 /* Puts SD-file(s) or directory into a playlist
 	First element of array always contains the number of payload-items. */
 std::optional<Playlist *> SdCard_ReturnPlaylist(const char *fileName, const uint32_t _playMode, const uint8_t _maxRecursionDepth, bool _recursionMode) {
@@ -400,6 +471,24 @@ std::optional<Playlist *> SdCard_ReturnPlaylist(const char *fileName, const uint
 	}
 
 	// Directory-mode (linear-playlist)
+	const int cacheResult = _recursionMode ? 0 : SdCard_LoadPlaylistCache(fileName, _maxRecursionDepth, playlist);
+	if (cacheResult < 0) {
+		fileOrDirectory.close();
+		return std::nullopt;
+	}
+	if (cacheResult > 0) {
+		fileOrDirectory.close();
+		if (playlist->empty()) {
+			// stale or foreign cache: fall back to the directory walk below
+			Log_Printf(LOGLEVEL_NOTICE, "Playlist cache of %s is empty, reading the folder", fileName);
+		} else {
+			playlist->shrink_to_fit();
+			Log_Printf(LOGLEVEL_NOTICE, numberOfValidFiles, playlist->size());
+			Log_Printf(LOGLEVEL_NOTICE, "Playlist read from cache in %u ms", (unsigned) (millis() - scanStart));
+			return playlist;
+		}
+		fileOrDirectory = gFSystem.open(fileName);
+	}
 	playlist->reserve(64); // reserve a sane amount of memory to reduce the number of reallocs
 	size_t hiddenFiles = 0;
 	while (true) {

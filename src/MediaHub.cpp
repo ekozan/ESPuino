@@ -239,6 +239,51 @@ static bool MediaHub_AllFilesSynced(const String &mediaDir, JsonArrayConst files
 	return true;
 }
 
+// Playlist cache (SdCard_PlaylistCachePath()): written once a card is completely synced, so a tap
+// reads one small file instead of checking every file and walking the folder tree. Its presence also
+// stands for "all files verified": MediaHub_TryPlayFromLocalCache() skips the per-file check then.
+static void MediaHub_WritePlaylistCache(const String &itemToPlay, const String &mediaDir, uint32_t playMode, JsonArrayConst files) {
+	if (MediaHub_IsSingleFilePlayMode(playMode) || playMode == WEBSTREAM) {
+		return;
+	}
+	const String cachePath = SdCard_PlaylistCachePath(itemToPlay);
+	const String tmpPath = cachePath + ".tmp";
+	File f = gFSystem.open(tmpPath, FILE_WRITE, true);
+	if (!f) {
+		return;
+	}
+	const String prefix = itemToPlay + "/";
+	f.println(SdCard_PlaylistCacheHeader);
+	for (JsonVariantConst entry : files) {
+		const char *path = entry["path"] | "";
+		if (strlen(path) == 0) {
+			continue;
+		}
+		const String full = mediaDir + "/" + path;
+		if (full.startsWith(prefix)) {
+			f.println(full);
+		}
+	}
+	f.close();
+	gFSystem.remove(cachePath);
+	if (!gFSystem.rename(tmpPath, cachePath)) {
+		gFSystem.remove(tmpPath);
+	}
+}
+
+// Every ".playlist" below `dir`: a re-sync is about to change the files they list.
+static void MediaHub_RemovePlaylistCaches(File dir) {
+	File entry = dir.openNextFile();
+	while (entry) {
+		if (entry.isDirectory()) {
+			MediaHub_RemovePlaylistCaches(entry);
+		} else if (String(entry.name()) == ".playlist" || String(entry.name()) == ".playlist.tmp") {
+			gFSystem.remove(entry); // same File-based removal as MediaHub_DeleteDirRecursive()
+		}
+		entry = dir.openNextFile();
+	}
+}
+
 // Directory portion of a manifest path, or "" if it sits at the library root.
 static String MediaHub_DirOf(const String &path) {
 	const int slash = path.lastIndexOf('/');
@@ -792,6 +837,7 @@ static bool MediaHub_SyncAndPlay(const char *cardId, JsonDocument &doc, uint32_t
 	}
 
 	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
+	MediaHub_WritePlaylistCache(itemToPlay, mediaDir, manifestPlayMode, files);
 	Log_Println(mediaHubPlayingAfterSync, LOGLEVEL_NOTICE);
 	MediaHub_RequestPlay(itemToPlay, lastPlayPos, manifestPlayMode, trackLastPlayed);
 	return true;
@@ -1008,6 +1054,15 @@ static bool MediaHub_TryReSync(const char *cardId, const String &hostPort, uint3
 		return false;
 	}
 
+	// The files are about to change: drop the playlist caches first, so that an interrupted re-sync
+	// falls back to the full file check instead of trusting an outdated list.
+	{
+		File mediaRoot = gFSystem.open(mediaDir);
+		if (mediaRoot && mediaRoot.isDirectory()) {
+			MediaHub_RemovePlaylistCaches(mediaRoot);
+		}
+	}
+
 	if (incremental) {
 		for (const String &path : toDelete) {
 			gFSystem.remove(mediaDir + "/" + path);
@@ -1057,6 +1112,7 @@ static bool MediaHub_TryReSync(const char *cardId, const String &hostPort, uint3
 	// silence they did not ask for. Leaving them to tap again is the worse of
 	// the two surprises.
 	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
+	MediaHub_WritePlaylistCache(itemToPlay, mediaDir, manifestPlayMode, files);
 	Log_Println(mediaHubPlayingAfterSync, LOGLEVEL_NOTICE);
 	MediaHub_RequestPlay(itemToPlay, lastPlayPos, manifestPlayMode, trackLastPlayed);
 	return true;
@@ -1160,11 +1216,14 @@ static bool MediaHub_TryPlayFromLocalCache(const char *cardId, uint32_t lastPlay
 
 	const String mediaDir = MediaHub_MediaDir(cardId);
 	JsonArrayConst files = doc["files"].as<JsonArrayConst>();
-	if (!MediaHub_AllFilesSynced(mediaDir, files)) {
-		return false;
-	}
-
 	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
+	const bool verified = !MediaHub_IsSingleFilePlayMode(manifestPlayMode) && files.size() > 0 && gFSystem.exists(SdCard_PlaylistCachePath(itemToPlay));
+	if (!verified) {
+		if (!MediaHub_AllFilesSynced(mediaDir, files)) {
+			return false;
+		}
+		MediaHub_WritePlaylistCache(itemToPlay, mediaDir, manifestPlayMode, files); // cards synced by an older firmware
+	}
 
 	Log_Println(mediaHubPlayingFromCache, LOGLEVEL_NOTICE);
 	MediaHub_RequestPlay(itemToPlay, lastPlayPos, manifestPlayMode, trackLastPlayed);

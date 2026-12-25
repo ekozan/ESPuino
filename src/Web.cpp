@@ -2013,6 +2013,7 @@ static void explorerHandleFileUpload(AsyncWebServerRequest *request, uint8_t *da
 		}
 
 		Log_Printf(LOGLEVEL_INFO, writingFile, filePath.c_str());
+		SdCard_InvalidatePlaylistCache(filePath);
 
 		if (!allocateDoubleBuffer()) {
 			// we failed to allocate enough memory
@@ -2387,6 +2388,7 @@ void explorerHandleDeleteRequest(AsyncWebServerRequest *request) {
 		if (gFSystem.exists(filePath)) {
 			// stop playback, file to delete might be in use
 			Cmd_Action(CMD_STOP);
+			SdCard_InvalidatePlaylistCache(filePath);
 			file = gFSystem.open(filePath);
 			if (file.isDirectory()) {
 				if (explorerDeleteDirectory(file)) {
@@ -2420,6 +2422,7 @@ void explorerHandleCreateRequest(AsyncWebServerRequest *request) {
 		param = request->getParam("path");
 		const char *filePath = param->value().c_str();
 		if (gFSystem.mkdir(filePath)) {
+			SdCard_InvalidatePlaylistCache(filePath);
 			Log_Printf(LOGLEVEL_INFO, "CREATE:  %s created", filePath);
 		} else {
 			Log_Printf(LOGLEVEL_ERROR, "CREATE:  Cannot create %s", filePath);
@@ -2443,6 +2446,8 @@ void explorerHandleRenameRequest(AsyncWebServerRequest *request) {
 		const char *srcFullFilePath = srcPath->value().c_str();
 		const char *dstFullFilePath = dstPath->value().c_str();
 		if (gFSystem.exists(srcFullFilePath)) {
+			SdCard_InvalidatePlaylistCache(srcFullFilePath);
+			SdCard_InvalidatePlaylistCache(dstFullFilePath);
 			if (gFSystem.rename(srcFullFilePath, dstFullFilePath)) {
 				Log_Printf(LOGLEVEL_INFO, "RENAME:  %s renamed to %s", srcFullFilePath, dstFullFilePath);
 			} else {
