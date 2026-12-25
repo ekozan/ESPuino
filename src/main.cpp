@@ -19,6 +19,7 @@
 #include "Mqtt.h"
 #include "Port.h"
 #include "Improv.h"
+#include "Jingles.h"
 #include "Power.h"
 #include "Queues.h"
 #include "Rfid.h"
@@ -161,6 +162,9 @@ void setup() {
 
 	// Needs power first
 	SdCard_Init();
+
+	// Built-in jingles that are missing from the card (first boot, new card, new sounds)
+	Jingles_InstallToSd();
 
 	// Plays while WiFi & co. start up; a card applied meanwhile simply cuts it
 	AudioPlayer_PlayStartupJingle();
