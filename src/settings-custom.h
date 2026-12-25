@@ -24,6 +24,7 @@
         //  (MISO)     2  D0
     #else
         // uSD-card-reader (via SPI)
+        #define SD_SPI_FREQUENCY            20000000    // 20 MHz (falls back to 4 MHz if the card does not mount)
         #define SPISD_CS                    39          // GPIO for chip select (SD)
         #ifndef SINGLE_SPI_ENABLE
             #define SPISD_MOSI              41          // GPIO for master out slave in (SD) => not necessary for single-SPI
