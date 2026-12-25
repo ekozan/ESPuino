@@ -4,7 +4,7 @@
     python3 jingles/generer_jingles.py
 
 Nécessite numpy et ffmpeg. Produit demarrage.mp3 (arpège montant) et
-extinction.mp3 (arpège descendant), telechargement.mp3 (ding-dong) à côté de ce script : mono, 44,1 kHz,
+extinction.mp3 (arpège descendant), telechargement.mp3 (ding-dong), carte.mp3 (blip) à côté de ce script : mono, 44,1 kHz,
 96 kbit/s, sans balises ID3.
 """
 import pathlib
@@ -68,4 +68,6 @@ write_mp3(jingle([1046.5, 1318.5, 1568.0, 2093.0], step=0.11, ring=0.9), "demarr
 write_mp3(jingle([1568.0, 1318.5, 1046.5, 784.0], step=0.16, ring=1.1), "extinction.mp3")
 # Téléchargement en cours : deux petits « ding-dong » doux et répétés, plus discrets
 write_mp3(jingle([1568.0, 1174.7, 1568.0, 1174.7], step=0.22, ring=0.7) * 0.7, "telechargement.mp3")
+# Carte lue : un petit « blip » de deux notes, court et discret
+write_mp3(jingle([2093.0, 2637.0], step=0.07, ring=0.3) * 0.6, "carte.mp3")
 print("ok")

@@ -158,6 +158,9 @@ void AudioPlayer_PlayShutdownJingle(void);
 // Thread-safe: asks the audio task to play a short jingle (path on the SD card) if the player is
 // idle within the next 2 s. Never interrupts playback. Missing file = silent.
 void AudioPlayer_RequestJingle(const char *path);
+// Short "card read" sound (JINGLE_CARD) when the player is idle. The new card's playlist waits for
+// it to end (at most 0.7 s) instead of cutting it.
+void AudioPlayer_PlayCardBeep(void);
 bool Audio_Detect_Mode_HP(bool _state);
 void Audio_setTitle(const char *format, ...);
 time_t AudioPlayer_GetPlayTimeSinceStart(void);

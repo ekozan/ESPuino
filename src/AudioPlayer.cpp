@@ -500,13 +500,26 @@ static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume);
 // Jingle requested from another task (MediaHub sync). The decoder is only touched by the audio task.
 static std::atomic<const char *> AudioPlayer_JingleRequestPath {nullptr};
 static std::atomic<uint32_t> AudioPlayer_JingleRequestMs {0};
+static std::atomic<bool> AudioPlayer_JingleRequestIsCardBeep {false};
+static bool AudioPlayer_CardBeepPlaying = false; // audio task only
+static uint32_t AudioPlayer_CardBeepStartMs = 0;
+static constexpr uint32_t cardBeepMaxHoldMs = 700;
 
 void AudioPlayer_RequestJingle(const char *path) {
 	if (path == nullptr) {
 		return;
 	}
+	AudioPlayer_JingleRequestIsCardBeep = false;
 	AudioPlayer_JingleRequestMs = millis();
 	AudioPlayer_JingleRequestPath = path;
+}
+
+void AudioPlayer_PlayCardBeep(void) {
+#ifdef JINGLE_CARD
+	AudioPlayer_JingleRequestIsCardBeep = true;
+	AudioPlayer_JingleRequestMs = millis();
+	AudioPlayer_JingleRequestPath = JINGLE_CARD;
+#endif
 }
 
 static void AudioPlayer_HandleJingleRequest(void) {
@@ -514,10 +527,14 @@ static void AudioPlayer_HandleJingleRequest(void) {
 	if (path == nullptr) {
 		return;
 	}
-	if (audio != nullptr && !audio->isRunning()) {
+	// A paused track would be replaced by the jingle (same decoder): stay quiet then
+	const bool pausedTrack = gPlayProperties.pausePlay && gPlayProperties.playlist != nullptr;
+	if (audio != nullptr && !audio->isRunning() && !pausedTrack) {
 		AudioPlayer_JingleRequestPath = nullptr;
 		// Never louder than the initial volume
-		AudioPlayer_StartJingle(path, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()));
+		const bool started = AudioPlayer_StartJingle(path, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()));
+		AudioPlayer_CardBeepPlaying = started && AudioPlayer_JingleRequestIsCardBeep.load();
+		AudioPlayer_CardBeepStartMs = millis();
 	} else if (millis() - AudioPlayer_JingleRequestMs.load() > 2000) {
 		AudioPlayer_JingleRequestPath = nullptr; // something is playing: stay quiet
 	}
@@ -1112,7 +1129,13 @@ void AudioPlayer_Loop() {
 		xQueueReceive(AudioPlayer_TrackCommandQueue, &trackCommand, 0);
 	}
 
-	if (newPlayListAvailable || gPlayProperties.trackFinished || trackCommand != NO_ACTION) {
+	// Let the short "card read" sound end before the new card's playlist cuts it
+	if (AudioPlayer_CardBeepPlaying && (!AudioPlayer_JingleActive || millis() - AudioPlayer_CardBeepStartMs > cardBeepMaxHoldMs)) {
+		AudioPlayer_CardBeepPlaying = false;
+	}
+	const bool holdForCardBeep = newPlayListAvailable && AudioPlayer_CardBeepPlaying;
+
+	if (!holdForCardBeep && (newPlayListAvailable || gPlayProperties.trackFinished || trackCommand != NO_ACTION)) {
 		if (newPlayListAvailable) {
 			newPlayListAvailable = false;
 			// A freshly tapped card supersedes a running announcement: there is no longer anything to

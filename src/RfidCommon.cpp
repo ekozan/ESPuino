@@ -121,6 +121,7 @@ void Rfid_PreferenceLookupHandler(void) {
 				// Only here, past the dontAcceptRfidTwice dedup: a tag that was refused as a duplicate
 				// did not do anything, so it must not be acknowledged as if it had.
 				Led_IndicateRfidTagAccepted();
+				AudioPlayer_PlayCardBeep(); // the box has no LEDs: a short sound says "card read"
 
 	#ifdef MQTT_ENABLE
 				publishMqtt(topicRfid, gCurrentRfidTagId, false);
