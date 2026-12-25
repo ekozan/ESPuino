@@ -11,8 +11,11 @@ L'extinction par minuterie, inactivité ou batterie faible reste **silencieuse**
 
 ## Installation
 
-Copier les deux fichiers sur la carte SD dans `/jingles/` (chemins réglés par `JINGLE_STARTUP` et
-`JINGLE_SHUTDOWN` dans `src/settings-override.h`). Sans fichier, la boîte reste silencieuse.
+Rien à faire : les fichiers de ce dossier sont intégrés au firmware (`embedJingles.py`). Au
+démarrage, la boîte copie dans `/jingles/` sur la carte SD ceux qui manquent (chemins réglés par les
+`JINGLE_…` dans `src/settings-override.h`). Un fichier déjà présent sur la carte n'est jamais écrasé :
+pour changer un son, remplace-le sur la carte par ton propre MP3 sous le même nom. Pour revenir au
+son d'origine, supprime-le : il revient au démarrage suivant.
 
 Le jingle de démarrage joue au volume de démarrage (plafonné par `BOOT_VOLUME_MAX`), celui
 d'extinction jamais plus fort que le volume initial. Poser une carte pendant le jingle le coupe.
