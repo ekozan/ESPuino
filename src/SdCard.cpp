@@ -37,8 +37,17 @@ void SdCard_Init(void) {
 	pinMode(SPISD_CS, OUTPUT);
 	digitalWrite(SPISD_CS, HIGH);
 	spiSD.begin(SPISD_SCK, SPISD_MISO, SPISD_MOSI, SPISD_CS);
-	spiSD.setFrequency(1000000);
-	while (!SD.begin(SPISD_CS, spiSD)) {
+		#ifndef SD_SPI_FREQUENCY
+			#define SD_SPI_FREQUENCY 4000000 // SD library default
+		#endif
+	// Fast clock first; if the card does not mount (long wires, weak level shifter), fall back to 4 MHz
+	uint32_t sdFrequency = SD_SPI_FREQUENCY;
+	while (!SD.begin(SPISD_CS, spiSD, sdFrequency)) {
+		if (sdFrequency > 4000000) {
+			Log_Printf(LOGLEVEL_ERROR, "SD: no mount at %u MHz, retrying at 4 MHz", (unsigned) (sdFrequency / 1000000));
+			sdFrequency = 4000000;
+			continue;
+		}
 	#endif
 #else
 	#ifdef SD_MMC_1BIT_MODE
@@ -369,7 +378,9 @@ std::optional<Playlist *> SdCard_ReturnPlaylist(const char *fileName, const uint
 	// if we reach this code, it was not a m3u
 
 	static Playlist *playlist = nullptr; // static because of possible recursion
+	static uint32_t scanStart = 0;
 	if (_recursionMode == false) {
+		scanStart = millis();
 		Log_Printf(LOGLEVEL_DEBUG, freeMemory, ESP.getFreeHeap());
 		playlist = allocatePlaylist();
 		Log_Printf(LOGLEVEL_NOTICE, playlistRecDepth, _maxRecursionDepth);
@@ -429,6 +440,7 @@ std::optional<Playlist *> SdCard_ReturnPlaylist(const char *fileName, const uint
 	// Only show sum up at last run (when no recursion is active)
 	if (!_recursionMode) {
 		Log_Printf(LOGLEVEL_NOTICE, numberOfValidFiles, playlist->size());
+		Log_Printf(LOGLEVEL_NOTICE, "Playlist read in %u ms", (unsigned) (millis() - scanStart));
 		Log_Printf(LOGLEVEL_DEBUG, "Hidden files: %u", hiddenFiles);
 	}
 	fileOrDirectory.close();
