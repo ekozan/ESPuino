@@ -271,5 +271,10 @@ const char mediaHubCardAdopted[] = "MediaHub : carte inconnue %s trouvée sur %s
 const char mediaHubAdoptWriteFailed[] = "MediaHub : impossible d'écrire l'assignation de la carte dans la NVS.";
 const char mediaHubHubUnreachable[] = "MediaHub %s inaccessible.";
 const char mediaHubReportedPending[] = "MediaHub %s : la carte %s n'y est pas encore assignée, mais a été notée en attente d'assignation.";
+const char mediaHubRequest[] = "MediaHub : requête %s";
+const char mediaHubDownloadCancelled[] = "MediaHub : téléchargement annulé (autre carte).";
+const char mediaHubSyncCancelled[] = "MediaHub : nouvelle carte, le téléchargement en cours est annulé.";
+const char mediaHubTransportError[] = "MediaHub : %s injoignable (%s).";
+const char mediaHubHubRejected[] = "MediaHub %s : réponse HTTP %d au lieu de 200/404 (redirection, proxy, authentification ou mauvais port ?). La carte n'a pas été notée sur le hub.";
 const char trackCommandQueueFull[] = "Commande de piste %u ignorée : file d'attente pleine.";
 #endif

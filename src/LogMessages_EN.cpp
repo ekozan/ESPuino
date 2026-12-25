@@ -273,5 +273,10 @@ const char mediaHubCardAdopted[] = "MediaHub: unknown card %s found on %s and as
 const char mediaHubAdoptWriteFailed[] = "MediaHub: could not write the card assignment to NVS.";
 const char mediaHubHubUnreachable[] = "MediaHub %s not reachable.";
 const char mediaHubReportedPending[] = "MediaHub %s: card %s is not assigned there yet, but has been noted for assignment.";
+const char mediaHubRequest[] = "MediaHub: requesting %s";
+const char mediaHubDownloadCancelled[] = "MediaHub: download cancelled (another card).";
+const char mediaHubSyncCancelled[] = "MediaHub: new card, cancelling the download in progress.";
+const char mediaHubTransportError[] = "MediaHub: %s unreachable (%s).";
+const char mediaHubHubRejected[] = "MediaHub %s: HTTP status %d instead of 200/404 (redirect, proxy, authentication or wrong port?). The card was not recorded by the hub.";
 const char trackCommandQueueFull[] = "Track command %u dropped: queue full.";
 #endif

@@ -121,6 +121,7 @@ void Rfid_PreferenceLookupHandler(void) {
 				// Only here, past the dontAcceptRfidTwice dedup: a tag that was refused as a duplicate
 				// did not do anything, so it must not be acknowledged as if it had.
 				Led_IndicateRfidTagAccepted();
+				AudioPlayer_PlayCardBeep(); // the box has no LEDs: a short sound says "card read"
 
 	#ifdef MQTT_ENABLE
 				publishMqtt(topicRfid, gCurrentRfidTagId, false);
@@ -138,6 +139,7 @@ void Rfid_PreferenceLookupHandler(void) {
 					// a chance to interpret _file (concept: mediahub-konzept.md §8).
 					MediaHub_HandleCardTapped(gCurrentRfidTagId, _file, _lastPlayPos, _trackLastPlayed);
 				} else {
+					MediaHub_OtherCardApplied(); // a download in progress carries on silently
 					AudioPlayer_SetPlaylist(_file, _lastPlayPos, _playMode, _trackLastPlayed);
 				}
 			}

@@ -9,6 +9,7 @@
 #include "Ftp.h"
 #include "Led.h"
 #include "Log.h"
+#include "MediaHub.h"
 #include "MemX.h"
 #include "Mqtt.h"
 #include "Port.h"
@@ -17,6 +18,7 @@
 #include "SdCard.h"
 #include "Web.h"
 #include "Wlan.h"
+#include "driver/rtc_io.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -211,6 +213,7 @@ void System_SetOperationMode(uint8_t opMode) {
 	if (currentOperationMode != opMode) {
 		if (gPrefsSettings.putUChar("operationMode", opMode)) {
 			Log_Println(restartAfterOperationModeChange, LOGLEVEL_INFO);
+			Power_LatchKeepThroughRestart();
 			ESP.restart();
 		}
 	}
@@ -260,6 +263,7 @@ void System_SleepHandler(void) {
 
 // prepare power down
 void System_PreparePowerDown(void) {
+	MediaHub_Exit(); // before the SD card goes away under a running download
 	Web_Exit();
 	AudioPlayer_Exit();
 
@@ -303,6 +307,7 @@ void System_RebootHandler(void) {
 		System_PreparePowerDown();
 		// restart the ESP-32
 		Log_Println("restarting..", LOGLEVEL_NOTICE);
+		Power_LatchKeepThroughRestart();
 		ESP.restart();
 	}
 }
@@ -323,10 +328,21 @@ void System_DeepSleepManager(void) {
 		System_PreparePowerDown();
 		// switch off power
 		Power_PeripheralOff();
+		// With a power latch this switches the whole box off; deep sleep is only the fallback
+		Power_LatchRelease();
 		// time to settle down..
 		delay(200);
 #ifdef PORT_EXPANDER_ENABLE
 		Port_Exit();
+#endif
+#if (WAKEUP_BUTTON >= 0 && WAKEUP_BUTTON <= MAX_GPIO)
+		// The wake-up button wakes on LOW (ext0). The pull-up set by pinMode() belongs to the digital GPIO
+		// block and is not guaranteed in deep sleep: without an external pull-up the pin can float low and
+		// wake the ESP32 right away, so the box seems to never sleep. Keep it high from the RTC domain.
+		if (rtc_gpio_is_valid_gpio((gpio_num_t) WAKEUP_BUTTON)) {
+			rtc_gpio_pullup_en((gpio_num_t) WAKEUP_BUTTON);
+			rtc_gpio_pulldown_dis((gpio_num_t) WAKEUP_BUTTON);
+		}
 #endif
 		// goto sleep now
 		Log_Println("deep-sleep, good night.......", LOGLEVEL_NOTICE);

@@ -537,10 +537,12 @@
 			"restart": "Après le redémarrage",
 			"min": "Minimum",
 			"speakerMax": "Volume maximal (haut-parleur)",
+			"speakerAtten": "Atténuation haut-parleur (dB)",
 			"headphoneMax": "Volume maximal (écouteurs)",
 			"restartExp": "Volume avec lequel ESPuino démarre après la mise sous tension (sauf si 'Mémoriser le dernier volume' est activé).",
 			"minExp": "Volume minimal réglable. Empêche de couper complètement le son d'ESPuino - par exemple pour que les enfants ne puissent pas le rendre muet par accident. Doit être inférieur aux deux volumes maximum. Prend effet après un redémarrage.",
 			"speakerMaxExp": "Volume maximal autorisé lors de la lecture via le haut-parleur.",
+			"speakerAttenExp": "Baisse le son du haut-parleur de ce nombre de dB au cran maximal, en répartissant tous les crans sur la plage restante. Utile si l'ampli sature (grésille) bien avant le maximum. 0 = désactivé. Sans effet avec un casque branché.",
 			"headphoneMaxExp": "Volume maximal autorisé lors de la lecture via un casque."
 		},
 		"equalizer": {

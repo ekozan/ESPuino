@@ -1021,6 +1021,22 @@ void writeWifiStatusToNVS(bool wifiStatus) {
 	wifiState = WIFI_STATE_INIT;
 }
 
+bool Wlan_ProvisionNetwork(const WiFiSettings &settings) {
+	if (!settings.isValid() || !Wlan_AddNetworkSettings(settings)) {
+		return false;
+	}
+	gPrefsSettings.putString("LAST_SSID", settings.ssid);
+	if (!wifiEnabled) {
+		wifiEnabled = true;
+		writeWifiStatusToNVS(true);
+	}
+	testPhase = WifiTestPhase::Idle;
+	WiFi.softAPdisconnect(false);
+	WiFi.disconnect(false, false);
+	wifiState = WIFI_STATE_INIT; // Wlan_Cyclic() connects to LAST_SSID first
+	return true;
+}
+
 bool Wlan_IsConnected(void) {
 	return (wifiState == WIFI_STATE_CONNECTED);
 }

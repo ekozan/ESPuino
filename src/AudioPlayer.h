@@ -20,6 +20,17 @@
 #ifndef BOOT_VOLUME_MAX
 	#define BOOT_VOLUME_MAX AUDIOPLAYER_VOLUME_MAX
 #endif
+// Headphone volume limit used until one is saved in the web interface. Default: no limit.
+// Speaker-only attenuation in dB until one is saved in the web interface (0 = none). Squeezes the whole
+// volume range into -60 dB ... -N dB, so every step stays usable when the amplifier clips far below
+// full scale. Not applied while headphones are connected.
+#ifndef SPEAKER_ATTENUATION_DB_DEFAULT
+	#define SPEAKER_ATTENUATION_DB_DEFAULT 0
+#endif
+#define SPEAKER_ATTENUATION_DB_MAX 40
+#ifndef HEADPHONE_MAX_VOLUME_DEFAULT
+	#define HEADPHONE_MAX_VOLUME_DEFAULT AUDIOPLAYER_VOLUME_MAX
+#endif
 #define AUDIOPLAYER_VOLUME_MIN	0u
 #define AUDIOPLAYER_VOLUME_INIT 3u
 // Headroom the night-mode volume limit leaves above the volume that was in effect when night mode
@@ -89,7 +100,7 @@ void AudioPlayer_SetVolume(const int32_t _newVolume);
 void AudioPlayer_SetEqualizer(const int8_t gainLowPass, const int8_t gainBandPass, const int8_t gainHighPass);
 void AudioPlayer_SetPlaylist(const char *_itemToPlay, const uint32_t _lastPlayPos, const uint32_t _playMode, const uint16_t _trackLastPlayed); // loop() task only
 // From any other task: queues the request, AudioPlayer_Cyclic() starts it. False if the path is too long.
-bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMode);
+bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMode, const uint32_t _lastPlayPos = 0, const uint16_t _trackLastPlayed = 0);
 void AudioPlayer_SetTrackControl(const uint8_t trackCommand);
 // loop() task only: picked up by the very next AudioPlayer_Loop() instead of queueing up behind pending commands
 void AudioPlayer_SetTrackControlNow(const uint8_t trackCommand);
@@ -125,6 +136,7 @@ void AudioPlayer_ApplyMaxVolumes(uint8_t speaker, uint8_t headphone);
 void AudioPlayer_ApplyNightVolumeCap(bool enabled);
 void AudioPlayer_SetNightVolumeLimitEnabled(bool enabled);
 void AudioPlayer_SetVolumeCurve(uint8_t curve);
+void AudioPlayer_SetSpeakerAttenuation(uint8_t db);
 uint8_t AudioPlayer_GetMinVolume(void);
 void AudioPlayer_SetMinVolume(uint8_t value);
 uint8_t AudioPlayer_GetInitVolume(void);
@@ -143,6 +155,12 @@ bool AudioPlayer_PlayAnnouncement(const char *path);
 // Shutdown: blocks until the jingle has ended (at most a few seconds), then returns.
 void AudioPlayer_PlayStartupJingle(void);
 void AudioPlayer_PlayShutdownJingle(void);
+// Thread-safe: asks the audio task to play a short jingle (path on the SD card) if the player is
+// idle within the next 2 s. Never interrupts playback. Missing file = silent.
+void AudioPlayer_RequestJingle(const char *path);
+// Short "card read" sound (JINGLE_CARD) when the player is idle. The new card's playlist waits for
+// it to end (at most 0.7 s) instead of cutting it.
+void AudioPlayer_PlayCardBeep(void);
 bool Audio_Detect_Mode_HP(bool _state);
 void Audio_setTitle(const char *format, ...);
 time_t AudioPlayer_GetPlayTimeSinceStart(void);

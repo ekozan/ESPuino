@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boîte à musique : installation et WiFi</title>
+<meta name="description" content="Installe ou mets à jour le firmware de la boîte à musique ESPuino par USB, et règle son WiFi par USB ou par Bluetooth, depuis le navigateur.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#ffffff,#0b2f3e);
+--mute:light-dark(#4b6772,#93b4c0);--rule:light-dark(#b9d6e0,#1d4b5c);--accent:light-dark(#e0186a,#ff5c9a);
+--ok:light-dark(#0b8571,#3fd1b5);--bad:light-dark(#c0392b,#ff8a7a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px)}h2{font-size:26px;margin-bottom:10px}
+main,header,footer{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding-block:clamp(28px,5vw,56px) 22px}
+header p{max-width:66ch;color:var(--mute);margin:12px 0 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+section.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:24px}
+.step{display:inline-block;font:600 14px "Space Grotesk",sans-serif;color:var(--accent);margin-bottom:6px}
+p,ol,ul{margin:0 0 12px}ol,ul{padding-left:1.2em}li{margin-bottom:6px}
+button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--card);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input{width:100%;font:16px Inter,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.status{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg);font-weight:600}
+.status.ok{color:var(--ok)}.status.bad{color:var(--bad)}
+.note{font-size:14px;color:var(--mute)}
+.warn{border-left:4px solid var(--accent);padding:6px 0 6px 12px;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{border-bottom:2px solid var(--ink)}
+footer{padding-block:28px 40px;color:var(--mute);font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+<h1>Installer la boîte et régler son WiFi</h1>
+<p>Tout se fait depuis ce navigateur, sans logiciel à installer : le firmware par un câble USB, le WiFi par USB ou par Bluetooth. Les cartes, les réglages et la musique de la carte SD sont conservés.</p>
+</header>
+
+<main>
+<div class="grid">
+<section class="card" aria-labelledby="t-usb">
+<span class="step">Par câble USB · ordinateur</span>
+<h2 id="t-usb">Installer ou mettre à jour</h2>
+<ol>
+<li>Branche la boîte à l'ordinateur par la prise USB-C de façade. Pose le cavalier FORCE pour qu'elle reste allumée.</li>
+<li>Clique sur le bouton, puis choisis le port de la boîte (« USB JTAG/serial debug unit »).</li>
+<li>Une fois le firmware installé, le site propose de régler le WiFi.</li>
+</ol>
+<esp-web-install-button manifest="manifest.json">
+<button slot="activate">Connecter la boîte</button>
+<span slot="unsupported"><p class="status bad">Ce navigateur ne sait pas parler en USB. Utilise Chrome ou Edge sur un ordinateur.</p></span>
+<span slot="not-allowed"><p class="status bad">Il faut ouvrir cette page en HTTPS.</p></span>
+</esp-web-install-button>
+<p class="warn">Ne coche pas <b>« Effacer l'appareil »</b> : tu perdrais les associations de cartes et les réglages.</p>
+<p class="note">Si le site ne propose pas le WiFi après l'installation, débranche puis rebranche la boîte et clique de nouveau sur « Connecter la boîte ».</p>
+</section>
+
+<section class="card" aria-labelledby="t-ble">
+<span class="step">Par Bluetooth · téléphone ou ordinateur</span>
+<h2 id="t-ble">Régler le WiFi</h2>
+<p>La boîte écoute en Bluetooth pendant 5 minutes quand elle ne trouve aucun WiFi connu, ou après un appui simultané sur <b>Suivant + Lecture</b>.</p>
+<div id="bleUnsupported" class="status bad" hidden>Ce navigateur n'a pas le Bluetooth web. Sur iPhone, ouvre cette page dans l'appli gratuite <b>Bluefy</b> ; ailleurs, utilise Chrome ou Edge.</div>
+<div class="row">
+<button id="bleConnect" type="button">Chercher la boîte</button>
+<button id="bleIdentify" type="button" class="ghost" disabled>Faire sonner</button>
+</div>
+<form id="wifiForm" autocomplete="off">
+<label for="ssid">Nom du WiFi</label>
+<input id="ssid" name="ssid" maxlength="32" required disabled>
+<label for="wifiPass">Mot de passe</label>
+<input id="wifiPass" name="wifiPass" type="password" maxlength="64" disabled>
+<div class="row"><button id="wifiSend" type="submit" disabled>Envoyer à la boîte</button></div>
+</form>
+<div id="bleStatus" class="status" role="status" aria-live="polite">Pas encore connecté.</div>
+</section>
+</div>
+
+<section class="card" style="margin-top:22px" aria-labelledby="t-compat">
+<h2 id="t-compat">Quel appareil pour quoi</h2>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Appareil</th><th>Installer (USB)</th><th>WiFi par Bluetooth</th></tr></thead>
+<tbody>
+<tr><td>Ordinateur, Chrome ou Edge</td><td>oui</td><td>oui</td></tr>
+<tr><td>Android, Chrome</td><td>non</td><td>oui</td></tr>
+<tr><td>iPhone, iPad, appli Bluefy</td><td>non</td><td>oui</td></tr>
+<tr><td>iPhone, iPad, Safari</td><td>non</td><td>non</td></tr>
+<tr><td>Firefox</td><td>non</td><td>non</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note" style="margin-top:12px">Sans WiFi sur place, active le partage de connexion de ton téléphone (avec « Maximiser la compatibilité » sur iPhone) et envoie-le à la boîte comme n'importe quel WiFi.</p>
+</section>
+</main>
+
+<footer>Firmware ESPuino adapté pour la boîte à musique · réglage du WiFi par le protocole ouvert Improv Wi-Fi.</footer>
+
+<script>
+{
+const SERVICE = '00467768-6228-2272-4663-277478268000';
+const uuid = n => `00467768-6228-2272-4663-27747826800${n}`;
+const STATES = {
+  1: ['Appuie sur le bouton Lecture de la boîte pour autoriser le réglage.', ''],
+  2: ['Autorisé : saisis le WiFi et envoie-le.', 'ok'],
+  3: ['La boîte essaie de se connecter…', ''],
+  4: ['Connectée au WiFi.', 'ok'],
+};
+const ERRORS = {
+  1: 'Message mal reçu par la boîte, réessaie.',
+  2: 'Commande inconnue de la boîte (firmware trop ancien ?).',
+  3: 'Impossible de rejoindre ce WiFi : vérifie le nom et le mot de passe (2,4 GHz uniquement).',
+  4: 'Pas autorisé : appuie sur Lecture sur la boîte, puis renvoie.',
+  255: 'Erreur inconnue sur la boîte.',
+};
+const $ = id => document.getElementById(id);
+const status = $('bleStatus');
+let device = null, chars = {}, state = 0;
+
+const say = (text, kind = '') => { status.textContent = text; status.className = 'status ' + kind; };
+const sum = bytes => bytes.reduce((a, b) => (a + b) & 0xff, 0);
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+function setState(s) {
+  state = s;
+  const [text, kind] = STATES[s] || ['État inconnu.', ''];
+  say(text, kind);
+  const ready = s === 2;
+  for (const id of ['ssid', 'wifiPass', 'wifiSend']) $(id).disabled = !ready;
+}
+
+function parseResult(bytes) {
+  // [command, length, len1, str1, len2, str2, ..., checksum]
+  const out = [];
+  let i = 2;
+  const end = 2 + bytes[1];
+  while (i < end) { const n = bytes[i++]; out.push(dec.decode(bytes.slice(i, i + n))); i += n; }
+  return out;
+}
+
+async function rpc(command, payload = []) {
+  const packet = [command, payload.length, ...payload];
+  packet.push(sum(packet));
+  await chars.rpc.writeValueWithResponse(new Uint8Array(packet));
+}
+
+async function connect() {
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    device.addEventListener('gattserverdisconnected', () => {
+      say('Boîte déconnectée.', state === 4 ? 'ok' : 'bad');
+      setStateButtons(false);
+    });
+    say('Connexion à ' + (device.name || 'la boîte') + '…');
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE);
+    const [st, er, rp, rs] = await Promise.all([1, 2, 3, 4].map(n => service.getCharacteristic(uuid(n))));
+    chars = { state: st, error: er, rpc: rp, result: rs };
+    st.addEventListener('characteristicvaluechanged', e => setState(e.target.value.getUint8(0)));
+    er.addEventListener('characteristicvaluechanged', e => {
+      const code = e.target.value.getUint8(0);
+      if (code) say(ERRORS[code] || ERRORS[255], 'bad');
+    });
+    rs.addEventListener('characteristicvaluechanged', e => {
+      const bytes = new Uint8Array(e.target.value.buffer);
+      if (bytes[0] !== 1) return;
+      const [url] = parseResult(bytes);
+      if (!url) return;
+      status.className = 'status ok';
+      status.textContent = 'Connectée au WiFi. Interface de la boîte : ';
+      const a = document.createElement('a');
+      a.href = url; a.textContent = url; a.target = '_blank'; a.rel = 'noopener';
+      status.appendChild(a);
+    });
+    await Promise.all([st, er, rs].map(c => c.startNotifications()));
+    setStateButtons(true);
+    setState((await st.readValue()).getUint8(0));
+  } catch (err) {
+    if (err && err.name === 'NotFoundError') say('Aucune boîte choisie. Vérifie qu\'elle écoute (Suivant + Lecture).', 'bad');
+    else say('Connexion impossible : ' + (err && err.message ? err.message : err), 'bad');
+  }
+}
+
+function setStateButtons(connected) {
+  $('bleIdentify').disabled = !connected;
+  $('bleConnect').textContent = connected ? 'Changer de boîte' : 'Chercher la boîte';
+  if (!connected) for (const id of ['ssid', 'wifiPass', 'wifiSend']) $(id).disabled = true;
+}
+
+if (!navigator.bluetooth) {
+  $('bleUnsupported').hidden = false;
+  $('bleConnect').disabled = true;
+  status.hidden = true;
+}
+
+$('bleConnect').addEventListener('click', connect);
+$('bleIdentify').addEventListener('click', () => rpc(2).catch(e => say('Échec : ' + e.message, 'bad')));
+$('wifiForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const ssid = [...enc.encode($('ssid').value.trim())];
+  const pass = [...enc.encode($('wifiPass').value)];
+  if (!ssid.length || ssid.length > 32 || pass.length > 64) { say('Nom (32 octets) ou mot de passe (64 octets) trop long.', 'bad'); return; }
+  try {
+    say('Envoi…');
+    await rpc(1, [ssid.length, ...ssid, pass.length, ...pass]);
+  } catch (err) {
+    say('Envoi impossible : ' + err.message, 'bad');
+  }
+});
+}
+</script>
+</body>
+</html>

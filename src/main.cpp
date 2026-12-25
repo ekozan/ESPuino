@@ -18,6 +18,8 @@
 #include "MemX.h"
 #include "Mqtt.h"
 #include "Port.h"
+#include "Improv.h"
+#include "Jingles.h"
 #include "Power.h"
 #include "Queues.h"
 #include "Rfid.h"
@@ -113,6 +115,8 @@ void recoverLastRfidPlayedFromNvs(bool force) {
 }
 
 void setup() {
+	// Power latch: hold the regulator before anything else, the button only powers us for ~2 s
+	Power_LatchHold();
 	Log_Init();
 	Queues_Init();
 
@@ -158,6 +162,9 @@ void setup() {
 
 	// Needs power first
 	SdCard_Init();
+
+	// Built-in jingles that are missing from the card (first boot, new card, new sounds)
+	Jingles_InstallToSd();
 
 	// Plays while WiFi & co. start up; a card applied meanwhile simply cuts it
 	AudioPlayer_PlayStartupJingle();
@@ -225,6 +232,7 @@ void setup() {
 
 void loop() {
 	Wlan_Cyclic();
+	Improv_Cyclic();
 	Web_Cyclic();
 	if (OPMODE_BLUETOOTH_SINK == System_GetOperationMode()) {
 		// bluetooth speaker mode

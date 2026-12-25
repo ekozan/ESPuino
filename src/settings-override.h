@@ -37,7 +37,7 @@
 	//#define FTP_ENABLE                      // Enables FTP-server; DON'T FORGET TO ACTIVATE AFTER BOOT BY PRESSING PAUSE + NEXT-BUTTONS (IN PARALLEL)!
 	//#define NEOPIXEL_ENABLE                 // Don't forget configuration of NUM_LEDS if enabled
 	#define LANGUAGE FR                     // DE = deutsch; EN = english: FR = french
-	//#define HEADPHONE_ADJUST_ENABLE         // Used to adjust (lower) volume for optional headphone-pcb (refer maxVolumeSpeaker / maxVolumeHeadphone) and to enable stereo (headphones are always stereo, even if mono-playback is enabled via GUI)
+	#define HEADPHONE_ADJUST_ENABLE         // Used to adjust (lower) volume for optional headphone-pcb (refer maxVolumeSpeaker / maxVolumeHeadphone) and to enable stereo (headphones are always stereo, even if mono-playback is enabled via GUI)
 	#define SHUTDOWN_IF_SD_BOOT_FAILS       // Will put ESP to deepsleep if boot fails due to SD. Really recommend this if there's in battery-mode no other way to restart ESP! Interval adjustable via deepsleepTimeAfterBootFails.
 	#define MEASURE_BATTERY_VOLTAGE         // Enables battery-measurement via GPIO (ADC) and voltage-divider
 	#define USEROTARY_ENABLE                  // If rotary-encoder is used (don't forget to review WAKEUP_BUTTON if you disable this feature!)
@@ -126,8 +126,8 @@
 	#define BUTTON_5_ROTARY_CW   CMD_NOTHING
 	#define BUTTON_5_ROTARY_CCW  CMD_NOTHING
 
-	#define BUTTON_MULTI_01   CMD_NOTHING   //CMD_TOGGLE_WIFI_STATUS (disabled now to prevent children from unwanted WiFi-disable)
-	#define BUTTON_MULTI_02   CMD_NOTHING
+	#define BUTTON_MULTI_01   CMD_MEDIAHUB_CANCEL   // Next + Previous together: cancel a running MediaHub download
+	#define BUTTON_MULTI_02   CMD_IMPROV_BLE        // Next + Play together: Bluetooth WiFi setup (Improv) for 5 minutes
 	#define BUTTON_MULTI_03   CMD_NOTHING
 	#define BUTTON_MULTI_04   CMD_NOTHING
 	#define BUTTON_MULTI_05   CMD_NOTHING
@@ -167,10 +167,20 @@
 	// "use last volume after reboot" settings in the web interface
 	#define BOOT_VOLUME_MAX 5
 
+	// Headphone volume limit (0-21) until another one is saved in the web interface.
+	// The speaker amp (PAM8403) is muted while headphones are plugged in.
+	#define HEADPHONE_MAX_VOLUME_DEFAULT 8
+
+	// Speaker-only attenuation in dB (0-40) until another value is saved in the web interface: the PAM8403
+	// clips around step 8 of 21 without it. Not applied with headphones.
+	#define SPEAKER_ATTENUATION_DB_DEFAULT 21
+
 	// Jingles on the SD card (see jingles/ in the repo). Missing file = no sound.
 	// The shutdown jingle only plays on request (long press, web interface), never on timers.
 	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"
 	#define JINGLE_SHUTDOWN "/jingles/extinction.mp3"
+	#define JINGLE_CARD     "/jingles/carte.mp3"          // short "card read" sound
+	#define JINGLE_DOWNLOAD "/jingles/telechargement.mp3" // MediaHub download running (start + card tapped meanwhile)
 
 	//#define CONTROLS_LOCKED_BY_DEFAULT			// If set the controls are locked at boot
 	#define INCLUDE_ROTARY_IN_CONTROLS_LOCK			// If set the rotary encoder is locked if controls are locked

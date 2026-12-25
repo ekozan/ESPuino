@@ -1,7 +1,7 @@
 #pragma once
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-	#define MAX_GPIO 47
+	#define MAX_GPIO 48 // GPIO0-21 and GPIO26-48 exist on the ESP32-S3
 #else
 	#define MAX_GPIO 39
 #endif

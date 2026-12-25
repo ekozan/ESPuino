@@ -24,6 +24,7 @@
         //  (MISO)     2  D0
     #else
         // uSD-card-reader (via SPI)
+        #define SD_SPI_FREQUENCY            20000000    // 20 MHz (falls back to 4 MHz if the card does not mount)
         #define SPISD_CS                    39          // GPIO for chip select (SD)
         #ifndef SINGLE_SPI_ENABLE
             #define SPISD_MOSI              41          // GPIO for master out slave in (SD) => not necessary for single-SPI
@@ -57,13 +58,13 @@
     #endif
 
     // Amp enable (optional)
-    #define GPIO_PA_EN                      17          // PAM8403 SHDN (+100 kOhm to GND)
+    #define GPIO_PA_EN                      17          // Amp power switch: 2N7002 (gate 100 kOhm to GND) driving the AO3401 that feeds the PAM8403
     //#define GPIO_HP_EN                      113         // To enable amp for headphones (GPIO or port-channel)
 
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)
     #define NEXT_BUTTON                     15          // Button 0: GPIO to detect next
     #define PREVIOUS_BUTTON                 16          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
-    #define PAUSEPLAY_BUTTON                14          // Button 2: GPIO to detect pause/play
+    #define PAUSEPLAY_BUTTON                18          // Button 2: GPIO to detect pause/play (via D4 1N5817, cathode on the button side)
     #define ROTARYENCODER_BUTTON             9          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
     #define BUTTON_4                        99          // Button 4: unnamed optional button
     #define BUTTON_5                        99          // Button 5: unnamed optional button
@@ -88,10 +89,11 @@
     #define WAKEUP_BUTTON                   PAUSEPLAY_BUTTON // Defines the button that is used to wake up ESPuino from deepsleep.
 
     // (optional) Power-control
-    //#define POWER                         17          // GPIO used to drive transistor-circuit, that switches off peripheral devices while ESP32-deepsleep
-    #ifdef POWER
-        //#define INVERT_POWER                          // If enabled, use inverted logic for POWER circuit, that means peripherals are turned off by writing HIGH
-    #endif
+    // Power latch: the Play button pulls the gate of Q1 (AO3401) low, which enables the TPS63020.
+    // The ESP then keeps it on by driving POWER HIGH (2N7002 Q2 holds the gate low) and releases it to
+    // switch the whole box off. Deep sleep is only a fallback (FORCE jumper fitted).
+    #define POWER                           48          // HIGH = keep the TPS63020 enabled
+    #define POWER_LATCH
 
     // (optional) Neopixel
     //#define LED_PIN                       12          // GPIO for Neopixel-signaling
@@ -99,7 +101,7 @@
     // (optinal) Headphone-detection
     #ifdef HEADPHONE_ADJUST_ENABLE
         //#define DETECT_HP_ON_HIGH                       // Per default headphones are supposed to be connected if HT_DETECT is LOW. DETECT_HP_ON_HIGH will change this behaviour to HIGH.
-        #define HP_DETECT                   22          // GPIO that detects, if there's a plug in the headphone jack or not
+        #define HP_DETECT                   2           // 4-pole jack: R2 lug to AGND, S lug to GPIO2 (1k in series). A stereo plug shorts R2-S = LOW = plugged in
     #endif
 
 	// (optional) Monitoring of battery-voltage via ADC

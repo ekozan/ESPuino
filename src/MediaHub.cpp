@@ -43,9 +43,18 @@ static constexpr size_t MediaHub_DownloadBufferSize = 16384;
 // tapped while this is true gets a "busy" error instead of being processed.
 static volatile bool MediaHub_DownloadBusy = false;
 
+// "Download in progress" sound: when a download starts and whenever a card
+// is tapped while it runs (the box has no LEDs to show it).
+static void MediaHub_PlayBusyJingle() {
+#ifdef JINGLE_DOWNLOAD
+	AudioPlayer_RequestJingle(JINGLE_DOWNLOAD);
+#endif
+}
+
 struct MediaHub_BusyGuard {
 	MediaHub_BusyGuard() {
 		MediaHub_DownloadBusy = true;
+		MediaHub_PlayBusyJingle();
 		// Full WiFi power for the duration of the download - same win the
 		// upload path gets from System_PauseTasksDuringUpload(). Deliberately
 		// not reusing that function: it also suspends Led_Task and the RFID
@@ -59,6 +68,67 @@ struct MediaHub_BusyGuard {
 		Led_SetDownloadProgress(false);
 	}
 };
+
+// ── Background sync ───────────────────────────────────────────────────────
+// A tap is handled on its own short-lived task (MediaHub_SyncTask), not in
+// loop(): a first sync or re-sync can take minutes, and in loop() it froze the
+// buttons, the rotary encoder, the RFID reader and the sleep timer for all of
+// it. The task never touches the player directly - AudioPlayer_SetPlaylist()
+// is not reentrant - it only queues STOP and the final playlist, which loop()
+// applies. Guard rails while files are being downloaded: another MediaHub
+// card is refused (one download at a time), any other card plays while the
+// download finishes silently (MediaHub_OtherCardApplied()). Only an explicit
+// cancel stops it (MediaHub_CancelSync(), a button combination). Before the
+// download starts (manifest fetch, cache check) a new MediaHub card simply
+// takes over. Verified files stay on the SD card, so tapping a cancelled card
+// again resumes where it stopped.
+struct MediaHub_Job {
+	String cardId;
+	String path;
+	uint32_t lastPlayPos = 0;
+	uint16_t trackLastPlayed = 0;
+};
+static SemaphoreHandle_t MediaHub_JobMutex = NULL;
+static bool MediaHub_JobRunning = false; // guarded by MediaHub_JobMutex
+static String MediaHub_RunningCardId; // guarded by MediaHub_JobMutex
+static MediaHub_Job MediaHub_PendingJob; // guarded by MediaHub_JobMutex
+static bool MediaHub_HasPendingJob = false; // guarded by MediaHub_JobMutex
+static std::atomic<bool> MediaHub_CancelRequested {false};
+// Set when a non-MediaHub card is applied during a sync: that card plays, the
+// download carries on silently and does not take over the speaker when done.
+static std::atomic<bool> MediaHub_SuppressPlay {false};
+
+static bool MediaHub_IsCancelled() {
+	return MediaHub_CancelRequested.load();
+}
+
+// The sync runs on a task the watchdog does not watch; resetting it there only
+// logs "task not found". Still fed where a call runs in loop() (fallback path).
+static void MediaHub_FeedWdt() {
+	if (esp_task_wdt_status(NULL) == ESP_OK) {
+		MediaHub_FeedWdt();
+	}
+}
+
+// Hands the playlist to loop() (see AudioPlayer_RequestPlaylist()). Dropped if
+// another card came in meanwhile: that card is the one the listener wants.
+static void MediaHub_RequestPlay(const String &item, uint32_t lastPlayPos, uint32_t playMode, uint16_t trackLastPlayed) {
+	if (MediaHub_IsCancelled() || MediaHub_SuppressPlay) {
+		return;
+	}
+	if (!AudioPlayer_RequestPlaylist(item.c_str(), playMode, lastPlayPos, trackLastPlayed)) {
+		Log_Println(mediaHubInvalidManifest, LOGLEVEL_ERROR);
+		System_IndicateError();
+	}
+}
+
+// Stops what an earlier tap started, through the command queue loop() reads.
+// Only while something plays: STOP on a finished playlist blinks an error.
+static void MediaHub_StopPlayback() {
+	if (!MediaHub_SuppressPlay && !gPlayProperties.playlistFinished) {
+		AudioPlayer_SetTrackControl(STOP);
+	}
+}
 
 // Manifests are the largest JSON this firmware parses: a hundred-track
 // audiobook is ~18 KB of text and lands at roughly twice that once parsed,
@@ -169,6 +239,51 @@ static bool MediaHub_AllFilesSynced(const String &mediaDir, JsonArrayConst files
 	return true;
 }
 
+// Playlist cache (SdCard_PlaylistCachePath()): written once a card is completely synced, so a tap
+// reads one small file instead of checking every file and walking the folder tree. Its presence also
+// stands for "all files verified": MediaHub_TryPlayFromLocalCache() skips the per-file check then.
+static void MediaHub_WritePlaylistCache(const String &itemToPlay, const String &mediaDir, uint32_t playMode, JsonArrayConst files) {
+	if (MediaHub_IsSingleFilePlayMode(playMode) || playMode == WEBSTREAM) {
+		return;
+	}
+	const String cachePath = SdCard_PlaylistCachePath(itemToPlay);
+	const String tmpPath = cachePath + ".tmp";
+	File f = gFSystem.open(tmpPath, FILE_WRITE, true);
+	if (!f) {
+		return;
+	}
+	const String prefix = itemToPlay + "/";
+	f.println(SdCard_PlaylistCacheHeader);
+	for (JsonVariantConst entry : files) {
+		const char *path = entry["path"] | "";
+		if (strlen(path) == 0) {
+			continue;
+		}
+		const String full = mediaDir + "/" + path;
+		if (full.startsWith(prefix)) {
+			f.println(full);
+		}
+	}
+	f.close();
+	gFSystem.remove(cachePath);
+	if (!gFSystem.rename(tmpPath, cachePath)) {
+		gFSystem.remove(tmpPath);
+	}
+}
+
+// Every ".playlist" below `dir`: a re-sync is about to change the files they list.
+static void MediaHub_RemovePlaylistCaches(File dir) {
+	File entry = dir.openNextFile();
+	while (entry) {
+		if (entry.isDirectory()) {
+			MediaHub_RemovePlaylistCaches(entry);
+		} else if (String(entry.name()) == ".playlist" || String(entry.name()) == ".playlist.tmp") {
+			gFSystem.remove(entry); // same File-based removal as MediaHub_DeleteDirRecursive()
+		}
+		entry = dir.openNextFile();
+	}
+}
+
 // Directory portion of a manifest path, or "" if it sits at the library root.
 static String MediaHub_DirOf(const String &path) {
 	const int slash = path.lastIndexOf('/');
@@ -272,7 +387,7 @@ static bool MediaHub_DeleteDirRecursive(File dir) {
 			ok &= gFSystem.remove(entry);
 		}
 		entry = dir.openNextFile();
-		esp_task_wdt_reset();
+		MediaHub_FeedWdt();
 	}
 	return gFSystem.rmdir(dir) && ok;
 }
@@ -289,7 +404,7 @@ static uint64_t MediaHub_DirSizeRecursive(File dir) {
 			total += entry.size();
 		}
 		entry = dir.openNextFile();
-		esp_task_wdt_reset();
+		MediaHub_FeedWdt();
 	}
 	return total;
 }
@@ -419,7 +534,7 @@ static void MediaHub_DownloadWriterTask(void *parameter) {
 				if (MediaHub_DownloadWriterError) {
 					break; // don't keep writing to a file that just failed
 				}
-				esp_task_wdt_reset();
+				MediaHub_FeedWdt();
 			}
 			if (MediaHub_DownloadWriterError || (notified == pdPASS && notifyValue == 1u)) {
 				break; // write failed, or that was the last (partial) buffer
@@ -505,7 +620,7 @@ static bool MediaHub_DownloadAndVerifyFile(const String &fileUrl, const String &
 		// first (concept-adjacent hardening): bail out now, System_Cyclic() picks
 		// it up as soon as this call unwinds back to loop(). Whatever's on disk
 		// stays a discarded .tmp file either way, so there's nothing to protect.
-		if (System_IsRestartOrSleepPending()) {
+		if (System_IsRestartOrSleepPending() || MediaHub_IsCancelled()) {
 			restartRequested = true;
 			break;
 		}
@@ -528,7 +643,7 @@ static bool MediaHub_DownloadAndVerifyFile(const String &fileUrl, const String &
 				transferError = true;
 				break;
 			}
-			if (System_IsRestartOrSleepPending()) {
+			if (System_IsRestartOrSleepPending() || MediaHub_IsCancelled()) {
 				restartRequested = true;
 				break;
 			}
@@ -558,7 +673,7 @@ static bool MediaHub_DownloadAndVerifyFile(const String &fileUrl, const String &
 			MediaHub_DownloadBufferFull[writeIndex] = true;
 			writeIndex = (writeIndex + 1) % MediaHub_DownloadNumBuffers;
 		}
-		esp_task_wdt_reset();
+		MediaHub_FeedWdt();
 	}
 	http.end();
 
@@ -587,7 +702,7 @@ static bool MediaHub_DownloadAndVerifyFile(const String &fileUrl, const String &
 
 	if (restartRequested) {
 		gFSystem.remove(tmpPath);
-		Log_Println(mediaHubDownloadAbortedForRestart, LOGLEVEL_NOTICE);
+		Log_Println(MediaHub_IsCancelled() ? mediaHubDownloadCancelled : mediaHubDownloadAbortedForRestart, LOGLEVEL_NOTICE);
 		return false;
 	}
 
@@ -631,9 +746,8 @@ static bool MediaHub_SyncMissingFiles(const String &filesBaseUrl, const String &
 	// On a first sync the card's folder doesn't exist yet, so none of the
 	// per-file checks can find anything - asking once beats asking per entry.
 	// It is not a micro-optimisation: each check opens a file on the SD card,
-	// and this runs in the Arduino main loop, so a hundred-track audiobook
-	// freezes the LED ring, the buttons and the web interface for the whole
-	// futile pass. Once the folder exists the checks are meaningful again and
+	// and a hundred-track audiobook would keep the SD card busy for a whole
+	// futile pass before the first byte is fetched. Once the folder exists the checks are meaningful again and
 	// run as before. Stale afterwards (the first downloaded file creates the
 	// folder), but only in the safe direction: "there was no folder" means
 	// "fetch everything", which is exactly right for a first sync.
@@ -659,12 +773,20 @@ static bool MediaHub_SyncMissingFiles(const String &filesBaseUrl, const String &
 		return false;
 	}
 
+	// A new card that needs downloading replaces what is playing now, same as
+	// a local card would. (A re-sync has already stopped it; a second STOP is
+	// skipped because the playlist is finished by then.)
+	MediaHub_StopPlayback();
+
 	MediaHub_BusyGuard busyGuard;
 	uint64_t completedBytes = totalBytes - missingBytes;
 	if (totalBytes > 0) {
 		Led_SetDownloadProgress(true, (uint8_t) ((completedBytes * 100) / totalBytes));
 	}
 	for (JsonVariantConst f : files) {
+		if (MediaHub_IsCancelled()) {
+			return false;
+		}
 		if (haveFolder && MediaHub_FileFullySynced(mediaDir, f)) {
 			continue;
 		}
@@ -715,8 +837,9 @@ static bool MediaHub_SyncAndPlay(const char *cardId, JsonDocument &doc, uint32_t
 	}
 
 	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
+	MediaHub_WritePlaylistCache(itemToPlay, mediaDir, manifestPlayMode, files);
 	Log_Println(mediaHubPlayingAfterSync, LOGLEVEL_NOTICE);
-	AudioPlayer_SetPlaylist(itemToPlay.c_str(), lastPlayPos, manifestPlayMode, trackLastPlayed);
+	MediaHub_RequestPlay(itemToPlay, lastPlayPos, manifestPlayMode, trackLastPlayed);
 	return true;
 }
 
@@ -854,23 +977,10 @@ static bool MediaHub_TryReSync(const char *cardId, const String &hostPort, uint3
 	// so the web UI stops claiming a playlist that is being replaced
 	// underneath it.
 	//
-	// AudioPlayer_SetTrackControlNow() only parks the command; AudioPlayer_Loop()
-	// acts on it, and that runs in THIS task - main.cpp calls
-	// AudioPlayer_Cyclic() a few lines above the RFID handler that lands here.
-	// So it cannot run again until the download below returns, and the stop
-	// would arrive *after* the playlist set at the end of this function and
-	// kill the very playback it was meant to precede. Driving the loop once by
-	// hand applies it now instead; AudioPlayer_Exit() uses the same trick to
-	// make its pause take effect. Waiting for it would deadlock - the loop
-	// that would clear it is the one being blocked.
-	//
-	// Only while something is playing: a track command on a finished playlist
-	// is answered with System_IndicateError(), and a red blink for a card that
-	// synced perfectly well would be a bug of its own.
-	if (!gPlayProperties.playlistFinished) {
-		AudioPlayer_SetTrackControlNow(STOP);
-		AudioPlayer_Loop();
-	}
+	// This runs on the sync task, so the stop goes through the command queue
+	// that loop() reads; it is applied long before the playlist queued at the
+	// end of this function.
+	MediaHub_StopPlayback();
 
 	const String mediaDir = MediaHub_MediaDir(cardId);
 
@@ -944,6 +1054,15 @@ static bool MediaHub_TryReSync(const char *cardId, const String &hostPort, uint3
 		return false;
 	}
 
+	// The files are about to change: drop the playlist caches first, so that an interrupted re-sync
+	// falls back to the full file check instead of trusting an outdated list.
+	{
+		File mediaRoot = gFSystem.open(mediaDir);
+		if (mediaRoot && mediaRoot.isDirectory()) {
+			MediaHub_RemovePlaylistCaches(mediaRoot);
+		}
+	}
+
 	if (incremental) {
 		for (const String &path : toDelete) {
 			gFSystem.remove(mediaDir + "/" + path);
@@ -993,8 +1112,9 @@ static bool MediaHub_TryReSync(const char *cardId, const String &hostPort, uint3
 	// silence they did not ask for. Leaving them to tap again is the worse of
 	// the two surprises.
 	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
+	MediaHub_WritePlaylistCache(itemToPlay, mediaDir, manifestPlayMode, files);
 	Log_Println(mediaHubPlayingAfterSync, LOGLEVEL_NOTICE);
-	AudioPlayer_SetPlaylist(itemToPlay.c_str(), lastPlayPos, manifestPlayMode, trackLastPlayed);
+	MediaHub_RequestPlay(itemToPlay, lastPlayPos, manifestPlayMode, trackLastPlayed);
 	return true;
 }
 
@@ -1096,14 +1216,17 @@ static bool MediaHub_TryPlayFromLocalCache(const char *cardId, uint32_t lastPlay
 
 	const String mediaDir = MediaHub_MediaDir(cardId);
 	JsonArrayConst files = doc["files"].as<JsonArrayConst>();
-	if (!MediaHub_AllFilesSynced(mediaDir, files)) {
-		return false;
+	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
+	const bool verified = !MediaHub_IsSingleFilePlayMode(manifestPlayMode) && files.size() > 0 && gFSystem.exists(SdCard_PlaylistCachePath(itemToPlay));
+	if (!verified) {
+		if (!MediaHub_AllFilesSynced(mediaDir, files)) {
+			return false;
+		}
+		MediaHub_WritePlaylistCache(itemToPlay, mediaDir, manifestPlayMode, files); // cards synced by an older firmware
 	}
 
-	const String itemToPlay = MediaHub_BuildItemToPlay(mediaDir, manifestPlayMode, files, doc["playRoot"] | "");
-
 	Log_Println(mediaHubPlayingFromCache, LOGLEVEL_NOTICE);
-	AudioPlayer_SetPlaylist(itemToPlay.c_str(), lastPlayPos, manifestPlayMode, trackLastPlayed);
+	MediaHub_RequestPlay(itemToPlay, lastPlayPos, manifestPlayMode, trackLastPlayed);
 	return true;
 }
 
@@ -1118,15 +1241,9 @@ String MediaHub_GetEspId() {
 	return mac;
 }
 
-// Dispatch entry point - see MediaHub.h for the contract. Order: local-cache
-// fast path, then stale re-sync, then a live manifest fetch.
-void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t lastPlayPos, uint16_t trackLastPlayed) {
-	if (MediaHub_DownloadBusy) {
-		Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
-		System_IndicateError();
-		return;
-	}
-
+// Handles one tap, on the sync task (see MediaHub_HandleCardTapped()). Order:
+// local-cache fast path, then stale re-sync, then a live manifest fetch.
+static void MediaHub_HandleCardTappedNow(const char *cardId, const char *path, uint32_t lastPlayPos, uint16_t trackLastPlayed) {
 	if (!MediaHub_IsMediaHubPath(path)) {
 		Log_Println(mediaHubInvalidPath, LOGLEVEL_ERROR);
 		System_IndicateError();
@@ -1145,6 +1262,9 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 	if (MediaHub_IsStale(cardId) && online) {
 		if (MediaHub_TryReSync(cardId, hostPort, lastPlayPos, trackLastPlayed)) {
 			return; // re-synced and playing the fresh version (see MediaHub_TryReSync())
+		}
+		if (MediaHub_IsCancelled()) {
+			return; // another card was applied: don't fall back to the old copy of this one
 		}
 		// Re-sync wasn't possible right now (hub unreachable, bad manifest, SD
 		// full for the new version, ...) — fall through and play the old,
@@ -1167,6 +1287,7 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 
 	String espId = MediaHub_GetEspId();
 	String url = MediaHub_BuildBaseUrl(hostPort) + "/" + espId + "/card/" + String(cardId) + "/manifest.json";
+	Log_Printf(LOGLEVEL_NOTICE, mediaHubRequest, url.c_str());
 
 	HTTPClient http;
 	http.setConnectTimeout(MediaHub_ConnectTimeoutMs);
@@ -1181,7 +1302,7 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 	if (httpCode <= 0) {
 		// Transport-level failure (no route, connection refused, timeout, ...):
 		// never block, just report and bail (concept §14).
-		Log_Println(mediaHubNotReachable, LOGLEVEL_ERROR);
+		Log_Printf(LOGLEVEL_ERROR, mediaHubTransportError, url.c_str(), HTTPClient::errorToString(httpCode).c_str());
 		System_IndicateError();
 		http.end();
 		return;
@@ -1239,15 +1360,143 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 		// Webradio manifests have no files to sync and no play-position to
 		// track (concept §7.2) — hand the stream straight to the existing
 		// webradio playback path, same as a native WEBSTREAM card.
-		AudioPlayer_SetPlaylist(stream, 0, WEBSTREAM, 0);
+		MediaHub_RequestPlay(String(stream), 0, WEBSTREAM, 0);
 		MediaHub_StartBackgroundVersionCheck(cardId, hostPort);
 		return;
 	}
 
 	if (MediaHub_SyncAndPlay(cardId, doc, manifestPlayMode, lastPlayPos, trackLastPlayed)) {
 		MediaHub_StartBackgroundVersionCheck(cardId, hostPort);
-	} else {
+	} else if (!MediaHub_IsCancelled()) {
 		System_IndicateError();
+	}
+}
+
+static void MediaHub_SyncTask(void *pvParameters) {
+	auto *job = static_cast<MediaHub_Job *>(pvParameters);
+	for (;;) {
+		MediaHub_HandleCardTappedNow(job->cardId.c_str(), job->path.c_str(), job->lastPlayPos, job->trackLastPlayed);
+
+		xSemaphoreTake(MediaHub_JobMutex, portMAX_DELAY);
+		if (MediaHub_HasPendingJob) {
+			*job = MediaHub_PendingJob;
+			MediaHub_HasPendingJob = false;
+			MediaHub_RunningCardId = job->cardId;
+			MediaHub_CancelRequested = false;
+			MediaHub_SuppressPlay = false;
+			xSemaphoreGive(MediaHub_JobMutex);
+			continue;
+		}
+		MediaHub_JobRunning = false;
+		MediaHub_RunningCardId = String();
+		MediaHub_CancelRequested = false;
+		xSemaphoreGive(MediaHub_JobMutex);
+		break;
+	}
+	delete job;
+	vTaskDelete(NULL);
+}
+
+// Dispatch entry point - see MediaHub.h for the contract. Returns at once; the
+// work happens on MediaHub_SyncTask().
+void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t lastPlayPos, uint16_t trackLastPlayed) {
+	if (MediaHub_JobMutex == NULL) {
+		MediaHub_JobMutex = xSemaphoreCreateMutex(); // first tap; taps only ever arrive from loop()
+	}
+	MediaHub_Job job {String(cardId), String(path), lastPlayPos, trackLastPlayed};
+
+	xSemaphoreTake(MediaHub_JobMutex, portMAX_DELAY);
+	if (MediaHub_JobRunning) {
+		if (MediaHub_RunningCardId == job.cardId && !MediaHub_HasPendingJob) {
+			// Same card again: let the running sync finish instead of restarting it.
+			const bool downloading = MediaHub_DownloadBusy;
+			xSemaphoreGive(MediaHub_JobMutex);
+			Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
+			if (downloading) {
+				MediaHub_PlayBusyJingle();
+			}
+			return;
+		}
+		if (MediaHub_DownloadBusy) {
+			// One download at a time: finish (or cancel with the button
+			// combination) before another card is fetched.
+			xSemaphoreGive(MediaHub_JobMutex);
+			Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
+			System_IndicateError();
+			MediaHub_PlayBusyJingle();
+			return;
+		}
+		MediaHub_PendingJob = job;
+		MediaHub_HasPendingJob = true;
+		MediaHub_CancelRequested = true;
+		xSemaphoreGive(MediaHub_JobMutex);
+		Log_Println(mediaHubSyncCancelled, LOGLEVEL_NOTICE);
+		return;
+	}
+	MediaHub_JobRunning = true;
+	MediaHub_RunningCardId = job.cardId;
+	MediaHub_CancelRequested = false;
+	MediaHub_SuppressPlay = false;
+	xSemaphoreGive(MediaHub_JobMutex);
+
+	// 10 KB: an HTTPS request (TLS handshake) plus the JSON and file handling
+	// around it; freed again as soon as the tap is handled.
+	auto *taskJob = new MediaHub_Job(job);
+	if (xTaskCreatePinnedToCore(MediaHub_SyncTask, "MediaHubSync", 10240, taskJob, 1, NULL, 1) != pdPASS) {
+		delete taskJob;
+		xSemaphoreTake(MediaHub_JobMutex, portMAX_DELAY);
+		MediaHub_JobRunning = false;
+		MediaHub_RunningCardId = String();
+		xSemaphoreGive(MediaHub_JobMutex);
+		// No memory for the task: do it here, blocking, as before.
+		MediaHub_HandleCardTappedNow(cardId, path, lastPlayPos, trackLastPlayed);
+	}
+}
+
+bool MediaHub_CancelSync() {
+	if (MediaHub_JobMutex == NULL) {
+		return false;
+	}
+	xSemaphoreTake(MediaHub_JobMutex, portMAX_DELAY);
+	const bool running = MediaHub_JobRunning;
+	if (running) {
+		MediaHub_HasPendingJob = false;
+		MediaHub_CancelRequested = true;
+	}
+	xSemaphoreGive(MediaHub_JobMutex);
+	if (running) {
+		Log_Println(mediaHubSyncCancelled, LOGLEVEL_NOTICE);
+	}
+	return running;
+}
+
+void MediaHub_OtherCardApplied() {
+	if (MediaHub_JobMutex == NULL) {
+		return;
+	}
+	xSemaphoreTake(MediaHub_JobMutex, portMAX_DELAY);
+	if (MediaHub_JobRunning) {
+		MediaHub_HasPendingJob = false; // the card just applied wins over a queued MediaHub tap
+		MediaHub_SuppressPlay = true;
+	}
+	xSemaphoreGive(MediaHub_JobMutex);
+}
+
+void MediaHub_Exit() {
+	MediaHub_CancelSync();
+	// Let the sync task drop its .tmp file and close the SD card before it is
+	// unmounted. Bounded: a stalled request gives up on its own timeouts.
+	for (uint32_t waited = 0; waited < 10000u; waited += 50u) {
+		bool running = false;
+		if (MediaHub_JobMutex != NULL) {
+			xSemaphoreTake(MediaHub_JobMutex, portMAX_DELAY);
+			running = MediaHub_JobRunning;
+			xSemaphoreGive(MediaHub_JobMutex);
+		}
+		if (!running) {
+			return;
+		}
+		vTaskDelay(pdMS_TO_TICKS(50));
 	}
 }
 
@@ -1424,29 +1673,39 @@ bool MediaHub_SetShowDirEnabled(bool enabled) {
 
 enum class MediaHubProbeResult {
 	Found, // hub has an assigned card and returned its manifest
-	NotAssigned, // hub answered, but doesn't have this card (it's pending there now)
+	NotAssigned, // hub answered 404: it doesn't have this card (it's pending there now)
+	Rejected, // something answered, but not with 200/404 (redirect, proxy, auth, wrong service...)
 	Unreachable, // no answer at all -- transport level
 };
 
-static MediaHubProbeResult MediaHub_ProbeCard(const String &base, const char *cardId) {
+static MediaHubProbeResult MediaHub_ProbeCard(const String &base, const char *cardId, int &httpCode) {
 	const String url = MediaHub_BuildBaseUrl(base) + "/" + MediaHub_GetEspId() + "/card/" + String(cardId) + "/manifest.json";
+	Log_Printf(LOGLEVEL_NOTICE, mediaHubRequest, url.c_str());
 
 	HTTPClient http;
 	http.setConnectTimeout(MediaHub_ConnectTimeoutMs);
 	http.setTimeout(MediaHub_ReadTimeoutMs);
+	httpCode = 0;
 	if (!http.begin(url)) {
 		return MediaHubProbeResult::Unreachable;
 	}
-	const int httpCode = http.GET();
+	httpCode = http.GET();
 	http.end();
 
 	if (httpCode <= 0) {
+		Log_Printf(LOGLEVEL_NOTICE, mediaHubTransportError, url.c_str(), HTTPClient::errorToString(httpCode).c_str());
 		return MediaHubProbeResult::Unreachable;
 	}
 	// Only a transport failure counts as "unreachable". A 404 is the hub
 	// answering properly -- it just doesn't have this card (yet) -- and must
-	// never get the hub skipped for the rest of the session.
-	return (httpCode == HTTP_CODE_OK) ? MediaHubProbeResult::Found : MediaHubProbeResult::NotAssigned;
+	// never get the hub skipped for the rest of the session. Anything else
+	// (a 301 to https, a reverse proxy's 403, another service on that port)
+	// means the request never reached the hub's card handler, so the card is
+	// NOT pending there: say so instead of reporting it as noted.
+	if (httpCode == HTTP_CODE_OK) {
+		return MediaHubProbeResult::Found;
+	}
+	return (httpCode == HTTP_CODE_NOT_FOUND) ? MediaHubProbeResult::NotAssigned : MediaHubProbeResult::Rejected;
 }
 
 bool MediaHub_TryAdoptUnknownCard(const char *cardId) {
@@ -1461,13 +1720,18 @@ bool MediaHub_TryAdoptUnknownCard(const char *cardId) {
 	for (const MediaHubServer &server : servers) {
 		const String base = String(server.https ? "https://" : "http://") + server.hostPort;
 
-		const MediaHubProbeResult probe = MediaHub_ProbeCard(base, cardId);
+		int httpCode = 0;
+		const MediaHubProbeResult probe = MediaHub_ProbeCard(base, cardId, httpCode);
 		if (probe == MediaHubProbeResult::Unreachable) {
 			// Asked again on the next unknown card, deliberately. A hub only ever
 			// learns of a new card through this very request, so sidelining one
 			// that failed once would cost exactly the feature this is here for --
 			// and an unknown card has no playback to interrupt anyway.
 			Log_Printf(LOGLEVEL_NOTICE, mediaHubHubUnreachable, base.c_str());
+			continue;
+		}
+		if (probe == MediaHubProbeResult::Rejected) {
+			Log_Printf(LOGLEVEL_ERROR, mediaHubHubRejected, base.c_str(), httpCode);
 			continue;
 		}
 		if (probe == MediaHubProbeResult::NotAssigned) {

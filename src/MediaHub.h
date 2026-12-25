@@ -14,7 +14,7 @@
 // live to the hub. File-based manifests play instantly from a locally
 // cached manifest + already-synced files, offline, no network at all
 // (concept §3/§9); if anything is missing and the hub is reachable, the
-// missing files are downloaded in the foreground (.tmp -> SHA-256 verify
+// missing files are downloaded on a background task (.tmp -> SHA-256 verify
 // -> move, SD-space checked up front, concept §10/§13) before playback.
 // After every successful online play, a short-lived background task
 // compares the hub's current manifest version against the cached one and
@@ -41,7 +41,23 @@ String MediaHub_GetEspId();
 // and trackLastPlayed are the values already parsed from NVS by the caller
 // (§8.1), passed through to AudioPlayer_SetPlaylist() once the real
 // manifest playMode is known.
+// Returns at once: the tap is handled on a background task, so buttons, the
+// rotary encoder and the RFID reader keep working during a download. While
+// files are being downloaded another MediaHub card is refused (error signal);
+// before that, a new MediaHub card takes over.
 void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t lastPlayPos, uint16_t trackLastPlayed);
+
+// Cancels a running sync (CMD_MEDIAHUB_CANCEL, power-down). Verified files
+// stay; the card resumes from there on its next tap. False if nothing ran.
+bool MediaHub_CancelSync();
+
+// A non-MediaHub card was applied: it plays, and a running sync finishes
+// without starting its own playback afterwards.
+void MediaHub_OtherCardApplied();
+
+// Cancels a running sync and waits (bounded) until it has let go of the SD
+// card. Called before power-down.
+void MediaHub_Exit();
 
 // Discards the local manifest cache + downloaded media for one card, or for
 // every MediaHub-managed card, forcing a full re-fetch/re-download on the

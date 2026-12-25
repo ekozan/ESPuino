@@ -138,7 +138,7 @@ static String AudioPlayer_StationLogoUrl;
 #ifdef HEADPHONE_ADJUST_ENABLE
 static bool AudioPlayer_HeadphoneLastDetectionState;
 static uint32_t AudioPlayer_HeadphoneLastDetectionTimestamp = 0u;
-static uint8_t AudioPlayer_MaxVolumeHeadphone = 11u; // Maximum volume that can be adjusted in headphone-mode (default; can be changed later via GUI)
+static uint8_t AudioPlayer_MaxVolumeHeadphone = HEADPHONE_MAX_VOLUME_DEFAULT; // Maximum volume that can be adjusted in headphone-mode (default; can be changed later via GUI)
 #endif
 
 static bool AudioPlayer_IsHeadphoneModeActive() {
@@ -389,7 +389,46 @@ void AudioPlayer_SetVolumeCurve(uint8_t curve) {
 	AudioPlayer_VolumeCurve = curve;
 }
 
+// Speaker attenuation (see SPEAKER_ATTENUATION_DB_DEFAULT): configured value, and whether it applies right now
+// (false while headphones are connected). Read by Audio_GetVolume() on the audio task, hence atomics.
+static std::atomic<uint8_t> AudioPlayer_SpeakerAttenuationDb {SPEAKER_ATTENUATION_DB_DEFAULT};
+static std::atomic<bool> AudioPlayer_SpeakerAttenuationActive {true};
+
+float Audio_GetVolume(float t);
+
+// Has the audio library recompute its gain from the curve now, instead of at the next volume change.
+static void AudioPlayer_RefreshVolumeCurve() {
+	if (audio != nullptr) {
+		audio->setVolumeCurve(Audio_GetVolume);
+	}
+}
+
+void AudioPlayer_SetSpeakerAttenuation(uint8_t db) {
+	AudioPlayer_SpeakerAttenuationDb = std::min<uint8_t>(db, SPEAKER_ATTENUATION_DB_MAX);
+	AudioPlayer_RefreshVolumeCurve();
+}
+
+// Speaker attenuation on when playing through the speaker, off for (wired or Bluetooth) headphones.
+static void AudioPlayer_UpdateSpeakerAttenuation(bool headphones) {
+	AudioPlayer_SpeakerAttenuationActive = !headphones;
+	AudioPlayer_RefreshVolumeCurve();
+}
+
+static float AudioPlayer_CurveDb(float t);
+
+// Volume-curve callback of the audio library: dB for t = volume / steps, between -60 and 0 dB. With speaker
+// attenuation the curve is squeezed linearly into -60 ... -N dB: the lowest step stays as quiet as before,
+// the highest one is N dB below full scale, and all steps in between stay distinct.
 float Audio_GetVolume(float t) {
+	const float dB = AudioPlayer_CurveDb(t);
+	const uint8_t attenuation = AudioPlayer_SpeakerAttenuationDb;
+	if (!AudioPlayer_SpeakerAttenuationActive || attenuation == 0) {
+		return dB;
+	}
+	return -60.0f + (dB + 60.0f) * (60.0f - attenuation) / 60.0f;
+}
+
+static float AudioPlayer_CurveDb(float t) {
 	uint8_t curve_type = AudioPlayer_VolumeCurve;
 
 	// 1. Safety Checks
@@ -435,10 +474,12 @@ static void AudioPlayer_ApplyTone(int8_t gainLowPass, int8_t gainBandPass, int8_
 struct AudioPlayer_PlaylistRequest {
 	char path[255];
 	uint32_t playMode;
+	uint32_t lastPlayPos;
+	uint16_t trackLastPlayed;
 };
 static QueueHandle_t AudioPlayer_PlaylistRequestQueue = NULL;
 
-bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMode) {
+bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMode, const uint32_t _lastPlayPos, const uint16_t _trackLastPlayed) {
 	if (AudioPlayer_PlaylistRequestQueue == NULL || _itemToPlay == nullptr) {
 		return false;
 	}
@@ -448,14 +489,61 @@ bool AudioPlayer_RequestPlaylist(const char *_itemToPlay, const uint32_t _playMo
 	}
 	strncpy(request.path, _itemToPlay, sizeof(request.path));
 	request.playMode = _playMode;
+	request.lastPlayPos = _lastPlayPos;
+	request.trackLastPlayed = _trackLastPlayed;
 	xQueueOverwrite(AudioPlayer_PlaylistRequestQueue, &request);
 	return true;
+}
+
+static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume);
+
+// Jingle requested from another task (MediaHub sync). The decoder is only touched by the audio task.
+static std::atomic<const char *> AudioPlayer_JingleRequestPath {nullptr};
+static std::atomic<uint32_t> AudioPlayer_JingleRequestMs {0};
+static std::atomic<bool> AudioPlayer_JingleRequestIsCardBeep {false};
+static bool AudioPlayer_CardBeepPlaying = false; // audio task only
+static uint32_t AudioPlayer_CardBeepStartMs = 0;
+static constexpr uint32_t cardBeepMaxHoldMs = 700;
+
+void AudioPlayer_RequestJingle(const char *path) {
+	if (path == nullptr) {
+		return;
+	}
+	AudioPlayer_JingleRequestIsCardBeep = false;
+	AudioPlayer_JingleRequestMs = millis();
+	AudioPlayer_JingleRequestPath = path;
+}
+
+void AudioPlayer_PlayCardBeep(void) {
+#ifdef JINGLE_CARD
+	AudioPlayer_JingleRequestIsCardBeep = true;
+	AudioPlayer_JingleRequestMs = millis();
+	AudioPlayer_JingleRequestPath = JINGLE_CARD;
+#endif
+}
+
+static void AudioPlayer_HandleJingleRequest(void) {
+	const char *path = AudioPlayer_JingleRequestPath.load();
+	if (path == nullptr) {
+		return;
+	}
+	// A paused track would be replaced by the jingle (same decoder): stay quiet then
+	const bool pausedTrack = gPlayProperties.pausePlay && gPlayProperties.playlist != nullptr;
+	if (audio != nullptr && !audio->isRunning() && !pausedTrack) {
+		AudioPlayer_JingleRequestPath = nullptr;
+		// Never louder than the initial volume
+		const bool started = AudioPlayer_StartJingle(path, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()));
+		AudioPlayer_CardBeepPlaying = started && AudioPlayer_JingleRequestIsCardBeep.load();
+		AudioPlayer_CardBeepStartMs = millis();
+	} else if (millis() - AudioPlayer_JingleRequestMs.load() > 2000) {
+		AudioPlayer_JingleRequestPath = nullptr; // something is playing: stay quiet
+	}
 }
 
 static void AudioPlayer_HandlePlaylistRequest(void) {
 	AudioPlayer_PlaylistRequest request;
 	if (AudioPlayer_PlaylistRequestQueue != NULL && xQueueReceive(AudioPlayer_PlaylistRequestQueue, &request, 0) == pdPASS) {
-		AudioPlayer_SetPlaylist(request.path, 0, request.playMode, 0);
+		AudioPlayer_SetPlaylist(request.path, request.lastPlayPos, request.playMode, request.trackLastPlayed);
 	}
 }
 
@@ -534,8 +622,8 @@ void AudioPlayer_Init(void) {
 		AudioPlayer_MaxVolumeHeadphone = nvsAudioPlayer_MaxVolumeHeadphone;
 		Log_Printf(LOGLEVEL_INFO, restoredMaxLoudnessForHeadphoneFromNvs, nvsAudioPlayer_MaxVolumeHeadphone);
 	} else {
-		// Set max volume to max per default. Can be adjusted later via webinterface.
-		gPrefsSettings.putUInt("maxVolumeHp", 21);
+		// Default limit (HEADPHONE_MAX_VOLUME_DEFAULT). Can be adjusted later via webinterface.
+		gPrefsSettings.putUInt("maxVolumeHp", HEADPHONE_MAX_VOLUME_DEFAULT);
 		Log_Println(wroteMaxLoudnessForHeadphoneToNvs, LOGLEVEL_ERROR);
 	}
 #endif
@@ -600,6 +688,7 @@ void AudioPlayer_Init(void) {
 
 	audio->setVolumeSteps(AUDIOPLAYER_VOLUME_MAX);
 	AudioPlayer_SetVolumeCurve(gPrefsSettings.getUChar("volumeCurve", 0));
+	AudioPlayer_SpeakerAttenuationDb = std::min<uint8_t>(gPrefsSettings.getUChar("spkAtten", SPEAKER_ATTENUATION_DB_DEFAULT), SPEAKER_ATTENUATION_DB_MAX);
 	audio->setVolumeCurve(Audio_GetVolume);
 	audio->setVolume(AudioPlayer_CurrentVolume);
 	audio->forceMono(gPlayProperties.currentPlayMono);
@@ -666,6 +755,7 @@ void AudioPlayer_Cyclic(void) {
 	}
 
 	AudioPlayer_HandlePlaylistRequest();
+	AudioPlayer_HandleJingleRequest();
 
 	// Actual loop stuff
 	AudioPlayer_Loop();
@@ -931,6 +1021,7 @@ void AudioPlayer_SetupVolumeAndAmps(void) {
 
 #ifndef HEADPHONE_ADJUST_ENABLE
 	AudioPlayer_MaxVolume = AudioPlayer_MaxVolumeSpeaker;
+	AudioPlayer_UpdateSpeakerAttenuation(false);
 	// If automatic HP-detection is not used, we enabled both (PA / HP) if defined
 	#ifdef GPIO_PA_EN
 	Port_Write(GPIO_PA_EN, true, true);
@@ -940,6 +1031,7 @@ void AudioPlayer_SetupVolumeAndAmps(void) {
 	#endif
 #else
 
+	AudioPlayer_UpdateSpeakerAttenuation(AudioPlayer_IsHeadphoneModeActive());
 	if (!AudioPlayer_IsHeadphoneModeActive()) {
 		AudioPlayer_MaxVolume = AudioPlayer_MaxVolumeSpeaker; // 1 if headphone is not connected
 	#ifdef GPIO_PA_EN
@@ -993,6 +1085,7 @@ void AudioPlayer_HeadphoneVolumeManager(void) {
 			Port_Write(GPIO_HP_EN, true, false);
 	#endif
 		}
+		AudioPlayer_UpdateSpeakerAttenuation(AudioPlayer_IsHeadphoneModeActive());
 		AudioPlayer_HeadphoneLastDetectionState = currentHeadPhoneDetectionState;
 		AudioPlayer_HeadphoneLastDetectionTimestamp = millis();
 		Log_Printf(LOGLEVEL_INFO, maxVolumeSet, AudioPlayer_MaxVolume);
@@ -1036,7 +1129,13 @@ void AudioPlayer_Loop() {
 		xQueueReceive(AudioPlayer_TrackCommandQueue, &trackCommand, 0);
 	}
 
-	if (newPlayListAvailable || gPlayProperties.trackFinished || trackCommand != NO_ACTION) {
+	// Let the short "card read" sound end before the new card's playlist cuts it
+	if (AudioPlayer_CardBeepPlaying && (!AudioPlayer_JingleActive || millis() - AudioPlayer_CardBeepStartMs > cardBeepMaxHoldMs)) {
+		AudioPlayer_CardBeepPlaying = false;
+	}
+	const bool holdForCardBeep = newPlayListAvailable && AudioPlayer_CardBeepPlaying;
+
+	if (!holdForCardBeep && (newPlayListAvailable || gPlayProperties.trackFinished || trackCommand != NO_ACTION)) {
 		if (newPlayListAvailable) {
 			newPlayListAvailable = false;
 			// A freshly tapped card supersedes a running announcement: there is no longer anything to

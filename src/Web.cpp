@@ -804,6 +804,9 @@ WebsocketCodeType JSONToSettings(JsonObject doc) {
 		success = success && (gPrefsSettings.putBool("nightVolLimit", generalObj["nightVolLimit"].as<bool>()) != 0);
 		success = success && (gPrefsSettings.putBool("recoverVolBoot", generalObj["recoverVolBoot"].as<bool>()) != 0);
 		success = success && (gPrefsSettings.putUChar("volumeCurve", generalObj["volumeCurve"].as<uint8_t>()) != 0);
+		if (generalObj["spkAtten"].is<uint8_t>()) {
+			success = success && (gPrefsSettings.putUChar("spkAtten", std::min<uint8_t>(generalObj["spkAtten"].as<uint8_t>(), SPEAKER_ATTENUATION_DB_MAX)) != 0);
+		}
 		success = success && (gPrefsRfid.putUChar("rfidReaderType", generalObj["rfidReaderType"].as<uint8_t>()) != 0);
 		success = success && (gPrefsRfid.putBool("pn5180Lpcd", generalObj["pn5180Lpcd"].as<bool>()) != 0);
 		success = success && (gPrefsRfid.putUChar("mfrc522Gain", generalObj["mfrc522Gain"].as<uint8_t>()) != 0);
@@ -859,6 +862,9 @@ WebsocketCodeType JSONToSettings(JsonObject doc) {
 		// ceiling it was armed with (or none), so the setting never changes the limit under way.
 		AudioPlayer_SetNightVolumeLimitEnabled(generalObj["nightVolLimit"].as<bool>());
 		AudioPlayer_SetVolumeCurve(generalObj["volumeCurve"].as<uint8_t>());
+		if (generalObj["spkAtten"].is<uint8_t>()) {
+			AudioPlayer_SetSpeakerAttenuation(generalObj["spkAtten"].as<uint8_t>());
+		}
 
 		gPlayProperties.newPlayMono = generalObj["playMono"].as<bool>();
 		gPlayProperties.SavePlayPosRfidChange = generalObj["savePosRfidChge"].as<bool>();
@@ -1272,7 +1278,8 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		generalObj["initVolume"].set(gPrefsSettings.getUInt("initVolume", 3));
 		generalObj["minVolume"].set(gPrefsSettings.getUInt("minVolume", AUDIOPLAYER_VOLUME_MIN));
 		generalObj["maxVolumeSp"].set(gPrefsSettings.getUInt("maxVolumeSp", 21));
-		generalObj["maxVolumeHp"].set(gPrefsSettings.getUInt("maxVolumeHp", 21));
+		generalObj["maxVolumeHp"].set(gPrefsSettings.getUInt("maxVolumeHp", HEADPHONE_MAX_VOLUME_DEFAULT));
+		generalObj["spkAtten"].set(gPrefsSettings.getUChar("spkAtten", SPEAKER_ATTENUATION_DB_DEFAULT));
 		generalObj["sleepInactivity"].set(gPrefsSettings.getUInt("mInactiviyT", 10));
 		generalObj["rotSeekStep"].set(gPrefsSettings.getUChar("rotSeekStep", SEEK_STEP_ROTARY_DEFAULT)); // seconds per detent when seeking via a rotary gesture
 		generalObj["jumpOffset"].set(gPrefsSettings.getUChar("jumpOffset", SEEK_STEP_BUTTON_DEFAULT)); // seconds to jump per button press when seeking
@@ -1456,7 +1463,8 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		genSettings["initVolume"].set(AUDIOPLAYER_VOLUME_INIT);
 		genSettings["minVolume"].set(AUDIOPLAYER_VOLUME_MIN);
 		genSettings["maxVolumeSp"].set(AUDIOPLAYER_VOLUME_MAX);
-		genSettings["maxVolumeHp"].set(18u); // gPrefsSettings.getUInt("maxVolumeHp", 0));
+		genSettings["maxVolumeHp"].set(HEADPHONE_MAX_VOLUME_DEFAULT);
+		genSettings["spkAtten"].set(SPEAKER_ATTENUATION_DB_DEFAULT);
 		genSettings["sleepInactivity"].set(10u); // System_MaxInactivityTime
 		genSettings["playMono"].set(false); // PLAY_MONO_SPEAKER
 		genSettings["savePosShutdown"].set(false); // SAVE_PLAYPOS_BEFORE_SHUTDOWN
@@ -2005,6 +2013,7 @@ static void explorerHandleFileUpload(AsyncWebServerRequest *request, uint8_t *da
 		}
 
 		Log_Printf(LOGLEVEL_INFO, writingFile, filePath.c_str());
+		SdCard_InvalidatePlaylistCache(filePath);
 
 		if (!allocateDoubleBuffer()) {
 			// we failed to allocate enough memory
@@ -2379,6 +2388,7 @@ void explorerHandleDeleteRequest(AsyncWebServerRequest *request) {
 		if (gFSystem.exists(filePath)) {
 			// stop playback, file to delete might be in use
 			Cmd_Action(CMD_STOP);
+			SdCard_InvalidatePlaylistCache(filePath);
 			file = gFSystem.open(filePath);
 			if (file.isDirectory()) {
 				if (explorerDeleteDirectory(file)) {
@@ -2412,6 +2422,7 @@ void explorerHandleCreateRequest(AsyncWebServerRequest *request) {
 		param = request->getParam("path");
 		const char *filePath = param->value().c_str();
 		if (gFSystem.mkdir(filePath)) {
+			SdCard_InvalidatePlaylistCache(filePath);
 			Log_Printf(LOGLEVEL_INFO, "CREATE:  %s created", filePath);
 		} else {
 			Log_Printf(LOGLEVEL_ERROR, "CREATE:  Cannot create %s", filePath);
@@ -2435,6 +2446,8 @@ void explorerHandleRenameRequest(AsyncWebServerRequest *request) {
 		const char *srcFullFilePath = srcPath->value().c_str();
 		const char *dstFullFilePath = dstPath->value().c_str();
 		if (gFSystem.exists(srcFullFilePath)) {
+			SdCard_InvalidatePlaylistCache(srcFullFilePath);
+			SdCard_InvalidatePlaylistCache(dstFullFilePath);
 			if (gFSystem.rename(srcFullFilePath, dstFullFilePath)) {
 				Log_Printf(LOGLEVEL_INFO, "RENAME:  %s renamed to %s", srcFullFilePath, dstFullFilePath);
 			} else {

@@ -117,6 +117,8 @@ protected:
 void Wlan_Init(void);
 void Wlan_Cyclic(void);
 bool Wlan_AddNetworkSettings(const WiFiSettings &);
+// Improv: save the network, make it the first one tried and reconnect right away (closes the setup AP)
+bool Wlan_ProvisionNetwork(const WiFiSettings &);
 uint8_t Wlan_NumSavedNetworks();
 void Wlan_GetSavedNetworks(std::function<void(const WiFiSettings &)>);
 const String Wlan_GetCurrentSSID();
