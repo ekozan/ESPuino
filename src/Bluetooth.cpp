@@ -8,7 +8,9 @@
 #include "RotaryEncoder.h"
 #include "System.h"
 #include "Web.h"
-#include "esp_bt_main.h"
+#if defined(CONFIG_BT_BLUEDROID_ENABLED)
+	#include "esp_bt_main.h" // Bluedroid only; the S3 build uses NimBLE (Improv BLE)
+#endif
 
 #include <AudioPlayer.h>
 #include <algorithm>

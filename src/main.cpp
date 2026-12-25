@@ -18,6 +18,7 @@
 #include "MemX.h"
 #include "Mqtt.h"
 #include "Port.h"
+#include "Improv.h"
 #include "Power.h"
 #include "Queues.h"
 #include "Rfid.h"
@@ -227,6 +228,7 @@ void setup() {
 
 void loop() {
 	Wlan_Cyclic();
+	Improv_Cyclic();
 	Web_Cyclic();
 	if (OPMODE_BLUETOOTH_SINK == System_GetOperationMode()) {
 		// bluetooth speaker mode
