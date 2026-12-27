@@ -322,7 +322,7 @@ def build_bom():
         w = csv.writer(f)
         w.writerow(["Repères", "Qté", "Valeur", "Empreinte", "Rôle"])
         for (value, fp), refs in sorted(groups.items(), key=lambda g: g[1][0][0]):
-            w.writerow([" ".join(r for r, _ in refs), len(refs), value, fp.split(":")[1], refs[0][1]])
+            w.writerow([" ".join(r for r, _ in refs), len(refs), value, fp.split(":")[1], " ; ".join(dict.fromkeys(d for _, d in refs))])
         w.writerow(["H1-H4", 4, "M3", "MountingHole_3.2mm_M3", "trous de fixation"])
 
 
