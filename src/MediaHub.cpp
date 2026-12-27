@@ -9,6 +9,7 @@
 #include "Log.h"
 #include "Rfid.h"
 #include "SdCard.h"
+#include "Sounds.h"
 #include "System.h"
 #include "Wlan.h"
 #include "logmessages.h"
@@ -46,6 +47,7 @@ static volatile bool MediaHub_DownloadBusy = false;
 struct MediaHub_BusyGuard {
 	MediaHub_BusyGuard() {
 		MediaHub_DownloadBusy = true;
+		Sound_Play(SoundEvent::Downloading);
 		// Full WiFi power for the duration of the download - same win the
 		// upload path gets from System_PauseTasksDuringUpload(). Deliberately
 		// not reusing that function: it also suspends Led_Task and the RFID
@@ -1340,8 +1342,12 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 	if (MediaHub_JobRunning) {
 		if (MediaHub_RunningCardId == job.cardId && !MediaHub_HasPendingJob) {
 			// Same card again: let the running sync finish instead of restarting it.
+			const bool downloading = MediaHub_DownloadBusy;
 			xSemaphoreGive(MediaHub_JobMutex);
 			Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
+			if (downloading) {
+				Sound_Play(SoundEvent::Downloading);
+			}
 			return;
 		}
 		if (MediaHub_DownloadBusy) {
@@ -1350,6 +1356,7 @@ void MediaHub_HandleCardTapped(const char *cardId, const char *path, uint32_t la
 			xSemaphoreGive(MediaHub_JobMutex);
 			Log_Println(mediaHubBusy, LOGLEVEL_NOTICE);
 			System_IndicateError();
+			Sound_Play(SoundEvent::Downloading); // after the error, whose sound it replaces
 			return;
 		}
 		MediaHub_PendingJob = job;

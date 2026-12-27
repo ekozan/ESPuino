@@ -24,6 +24,7 @@
 #include "RfidConfig.h"
 #include "RotaryEncoder.h"
 #include "SdCard.h"
+#include "Sounds.h"
 #include "System.h"
 #include "Web.h"
 #include "Wlan.h"
@@ -160,7 +161,10 @@ void setup() {
 	SdCard_Init();
 
 	// Plays while WiFi & co. start up; a card applied meanwhile simply cuts it
+	Sound_Init();
 	AudioPlayer_PlayStartupJingle();
+	Sound_Cyclic(); // now, loop() only starts after WiFi & co.
+	AudioPlayer_FeedSound(150);
 
 	// welcome message
 	Serial.print(logo);

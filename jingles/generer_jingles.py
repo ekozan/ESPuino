@@ -63,6 +63,8 @@ def write_mp3(samples, name):
         )
 
 
+# Téléchargement en cours : deux petits « ding-dong » doux et répétés, plus discrets
+write_mp3(jingle([1568.0, 1174.7, 1568.0, 1174.7], step=0.22, ring=0.7) * 0.7, "telechargement.mp3")
 # Do mi sol do (montant) puis sol mi do sol (descendant), dans l'aigu comme une boîte à musique
 write_mp3(jingle([1046.5, 1318.5, 1568.0, 2093.0], step=0.11, ring=0.9), "demarrage.mp3")
 write_mp3(jingle([1568.0, 1318.5, 1046.5, 784.0], step=0.16, ring=1.1), "extinction.mp3")
