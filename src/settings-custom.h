@@ -57,13 +57,13 @@
     #endif
 
     // Amp enable (optional)
-    #define GPIO_PA_EN                      17          // PAM8403 SHDN (+100 kOhm to GND)
+    #define GPIO_PA_EN                      17          // Amp power switch: 2N7002 (gate 100 kOhm to GND) driving the AO3401 that feeds the PAM8403
     //#define GPIO_HP_EN                      113         // To enable amp for headphones (GPIO or port-channel)
 
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)
     #define NEXT_BUTTON                     15          // Button 0: GPIO to detect next
     #define PREVIOUS_BUTTON                 16          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
-    #define PAUSEPLAY_BUTTON                14          // Button 2: GPIO to detect pause/play
+    #define PAUSEPLAY_BUTTON                18          // Button 2: GPIO to detect pause/play (via D4 1N5817, cathode on the button side)
     #define ROTARYENCODER_BUTTON             9          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
     #define BUTTON_4                        99          // Button 4: unnamed optional button
     #define BUTTON_5                        99          // Button 5: unnamed optional button
@@ -78,7 +78,7 @@
 
     // I2C-configuration (necessary for RC522 [only via i2c - not spi!] or port-expander)
     #ifdef I2C_2_ENABLE
-        #define ext_IIC_CLK                 18          // i2c-SCL (clock)
+        #define ext_IIC_CLK                 14          // i2c-SCL (clock); nothing connected. Not 18: that is the Play button
         #define ext_IIC_DATA                21          // i2c-SDA (data)
     #endif
 
@@ -88,10 +88,11 @@
     #define WAKEUP_BUTTON                   PAUSEPLAY_BUTTON // Defines the button that is used to wake up ESPuino from deepsleep.
 
     // (optional) Power-control
-    //#define POWER                         17          // GPIO used to drive transistor-circuit, that switches off peripheral devices while ESP32-deepsleep
-    #ifdef POWER
-        //#define INVERT_POWER                          // If enabled, use inverted logic for POWER circuit, that means peripherals are turned off by writing HIGH
-    #endif
+    // Power latch: the Play button pulls the gate of Q1 (AO3401) low, which enables the TPS63020.
+    // The ESP then keeps it on by driving POWER HIGH (2N7002 Q2 holds the gate low) and releases it to
+    // switch the whole box off. Deep sleep is only a fallback (FORCE jumper fitted).
+    #define POWER                           48          // HIGH = keep the TPS63020 enabled
+    #define POWER_LATCH
 
     // (optional) Neopixel
     //#define LED_PIN                       12          // GPIO for Neopixel-signaling

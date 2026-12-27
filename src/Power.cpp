@@ -5,6 +5,10 @@
 
 #include "Port.h"
 
+#ifdef POWER_LATCH
+	#include <driver/gpio.h>
+#endif
+
 void Power_Init(void) {
 #ifdef POWER
 	#if (POWER >= 0 && POWER <= MAX_GPIO)
@@ -31,5 +35,42 @@ void Power_PeripheralOff(void) {
 	#ifdef BUTTONS_LED
 	Port_Write(BUTTONS_LED, LOW, false);
 	#endif
+#endif
+}
+
+void Power_LatchHold(void) {
+#ifdef POWER_LATCH
+	gpio_hold_dis((gpio_num_t) POWER); // set before a software restart
+	pinMode(POWER, OUTPUT);
+	digitalWrite(POWER, HIGH);
+#endif
+}
+
+void Power_LatchKeepThroughRestart(void) {
+#ifdef POWER_LATCH
+	digitalWrite(POWER, HIGH);
+	gpio_hold_en((gpio_num_t) POWER); // pads keep their level through a software reset
+#endif
+}
+
+void Power_LatchRelease(void) {
+#ifdef POWER_LATCH
+	gpio_hold_dis((gpio_num_t) POWER);
+	digitalWrite(POWER, LOW);
+	// A held Play button still keeps the regulator on (that is how a long press ends): wait for its
+	// release, otherwise the deep-sleep fallback below would wake up again at once.
+	#if (PAUSEPLAY_BUTTON >= 0 && PAUSEPLAY_BUTTON <= MAX_GPIO)
+	pinMode(PAUSEPLAY_BUTTON, INPUT_PULLUP);
+	const uint32_t start = millis();
+	while (digitalRead(PAUSEPLAY_BUTTON) == LOW && (millis() - start) < 30000u) {
+		delay(10);
+	}
+	#endif
+	Serial.println(F("power latch released"));
+	Serial.flush();
+	delay(4000); // the 22 uF on EN keeps the regulator on for ~2 s; the power is gone before this ends
+	// Still running: the FORCE jumper is fitted. Fall through to deep sleep.
+	Serial.println(F("still powered (FORCE jumper?): deep sleep instead"));
+	Serial.flush();
 #endif
 }

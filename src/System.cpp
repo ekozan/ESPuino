@@ -211,6 +211,7 @@ void System_SetOperationMode(uint8_t opMode) {
 	if (currentOperationMode != opMode) {
 		if (gPrefsSettings.putUChar("operationMode", opMode)) {
 			Log_Println(restartAfterOperationModeChange, LOGLEVEL_INFO);
+			Power_LatchKeepThroughRestart();
 			ESP.restart();
 		}
 	}
@@ -303,6 +304,7 @@ void System_RebootHandler(void) {
 		System_PreparePowerDown();
 		// restart the ESP-32
 		Log_Println("restarting..", LOGLEVEL_NOTICE);
+		Power_LatchKeepThroughRestart();
 		ESP.restart();
 	}
 }
@@ -323,6 +325,8 @@ void System_DeepSleepManager(void) {
 		System_PreparePowerDown();
 		// switch off power
 		Power_PeripheralOff();
+		// With a power latch this switches the whole box off; deep sleep is only the fallback
+		Power_LatchRelease();
 		// time to settle down..
 		delay(200);
 #ifdef PORT_EXPANDER_ENABLE
