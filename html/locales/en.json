@@ -249,6 +249,8 @@
 			"delete": "Delete",
 			"rename": "Rename",
 			"download": "Download",
+			"useAsSound": "Use as sound",
+			"useAsSoundDone": "Sound selected. Don't forget to save.",
 			"useAsBatteryWarning": "Use as battery warning",
 			"useAsBatteryWarningDone": "Set as the battery warning"
 		},
@@ -646,6 +648,19 @@
 			"recDepth": "Maximum recursion depth at generation of recursive playlists",
 			"sortModeExp": "Determines how files and playlists are sorted: standard alphabetical sorting (e.g. '10' before '2') or natural sorting, which orders numbers in names correctly (e.g. '2' before '10'), optionally case-sensitive.",
 			"recDepthExp": "Maximum directory depth to search when generating recursive playlists from subfolders."
+		},
+		"sounds": {
+			"title": "Sounds",
+			"desc": "Sound played for each event, never over playback and never while the sleep timer is running. Leave empty for no sound. To pick a file, right-click it in the file browser, \"Use as sound\".",
+			"none": "no sound",
+			"pathHint": "Path on the SD card, starting with /",
+			"event": {
+				"startup": "Startup",
+				"card": "Card accepted",
+				"error": "Error (unknown card, file missing…)",
+				"download": "MediaHub download in progress",
+				"shutdown": "Shutdown on request"
+			}
 		},
 		"tabs": {
 			"playback": "Playback",

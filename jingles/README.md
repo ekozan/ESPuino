@@ -28,6 +28,9 @@ Chaque son est lié à un événement (`src/Sounds.h`). Le code signale seulemen
 L'événement « erreur » (carte inconnue, fichier absent, hub injoignable…) n'a pas de son par défaut :
 définir `JINGLE_ERROR` pour lui en donner un.
 
+Le fichier de chaque événement se choisit dans l'interface web : Réglages, Lecture, Sons. Une case
+vide coupe le son. Les `JINGLE_…` ne sont que les valeurs de départ.
+
 ## Changer les sons
 
 N'importe quel MP3 court convient (une voix enregistrée au téléphone, par exemple), sous le même nom.

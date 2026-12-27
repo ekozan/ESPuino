@@ -1688,6 +1688,16 @@
 						</div>
 						</fieldset>
 					</div>
+					<div class="col-md-12 mb-4 d-none" id="soundsConfig">
+						<fieldset>
+							<legend class="w-auto" data-i18n="general.sounds.title"></legend>
+							<div class="settings-group-card">
+								<p class="form-text mt-0" data-i18n="general.sounds.desc"></p>
+								<!-- one row per sound event the firmware knows, see fillSounds() -->
+								<div id="soundEvents"></div>
+							</div>
+						</fieldset>
+					</div>
 					<div>
 						<button type="button" class="btn btn-warning" data-i18n="reset"
 							onclick="resetSettings()"></button>&nbsp;<button type="submit" class="btn btn-primary"
@@ -4044,6 +4054,23 @@
 								}
 							};
 						}
+						/* Use as the sound of an event (files only) */
+						const soundInputs = [...document.querySelectorAll("#soundEvents input")];
+						if (!node.data.directory && soundInputs.length > 0 && (/\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i).test(node.data.path)) {
+							items.sound = {
+								label: () => i18next.t("files.context.useAsSound"),
+								icon: "fas fa-bell",
+								submenu: Object.fromEntries(soundInputs.map((input) => [input.id, {
+									label: () => i18next.t("general.sounds.event." + input.dataset.soundEvent),
+									action: function (x) {
+										input.value = node.data.path;
+										$('#nav-general-tab').tab('show');
+										$('#general-playback-tab').tab('show');
+										toaster.info(i18next.t("files.context.useAsSoundDone"));
+									}
+								}]))
+							};
+						}
 						/* Refresh */
 						items.refresh = {
 							label: () => i18next.t("files.context.refresh"),
@@ -4786,6 +4813,10 @@
 				$('#offsetVoltage').bootstrapSlider('setValue', batSettings.offsetVoltage);
 				$('#voltageCheckInterval').bootstrapSlider('setValue', batSettings.voltageCheckInterval);
 			}
+			// sound events
+			if (settings.sounds) {
+				fillSounds(settings.sounds);
+			}
 			// ftp
 			let ftpSettings = settings.ftp;
 			if (ftpSettings) {
@@ -4846,6 +4877,41 @@
 				selectActiveTabFromLocalStorage();
 			}
 			Slider_SyncAllBadges();
+		}
+		/* One text field per sound event. The list comes from the firmware, so a new event shows up here
+		   without any change to this page (apart from its name in the locales). */
+		function fillSounds(sounds) {
+			const rows = Object.entries(sounds).map(([key, file]) => {
+				const row = document.createElement("div");
+				row.className = "row mb-2 align-items-center";
+				const label = document.createElement("label");
+				label.className = "col-sm-4 col-form-label";
+				label.htmlFor = "sound_" + key;
+				label.setAttribute("data-i18n", "general.sounds.event." + key);
+				label.textContent = i18next.t("general.sounds.event." + key);
+				const col = document.createElement("div");
+				col.className = "col-sm-8";
+				const input = document.createElement("input");
+				input.type = "text";
+				input.className = "form-control";
+				input.id = "sound_" + key;
+				input.dataset.soundEvent = key;
+				input.maxLength = 254;
+				input.pattern = "/.*";
+				input.setAttribute("data-i18n", "[placeholder]general.sounds.none;[title]general.sounds.pathHint");
+				input.placeholder = i18next.t("general.sounds.none");
+				input.title = i18next.t("general.sounds.pathHint");
+				input.value = file;
+				col.append(input);
+				row.append(label, col);
+				return row;
+			});
+			document.getElementById("soundEvents").replaceChildren(...rows);
+			document.getElementById("soundsConfig").classList.toggle("d-none", rows.length === 0);
+		}
+		function getSounds() {
+			const inputs = [...document.querySelectorAll("#soundEvents input")];
+			return Object.fromEntries(inputs.map((input) => [input.dataset.soundEvent, input.value.trim()]));
 		}
 		async function resetSettings() {
 			try {
@@ -5339,6 +5405,7 @@
 					sortMode: Number($('#playlistSortMode').val()),
 					recDepth: Number($('#playlistRecDepth').val()),
 				},
+				"sounds": getSounds(),
 				"buttons": {
 					short0: Number(document.getElementById("cmdselect_short_0").value),
 					short1: Number(document.getElementById("cmdselect_short_1").value),

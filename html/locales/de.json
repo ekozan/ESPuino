@@ -249,6 +249,8 @@
 			"delete": "Löschen",
 			"rename": "Umbenennen",
 			"download": "Herunterladen",
+			"useAsSound": "Als Ton verwenden",
+			"useAsSoundDone": "Ton ausgewählt. Speichern nicht vergessen.",
 			"useAsBatteryWarning": "Als Akku-Warnung festlegen",
 			"useAsBatteryWarningDone": "Als Akku-Warnung übernommen"
 		},
@@ -646,6 +648,19 @@
 			"recDepth": "Maximale Rekursionstiefe beim Generieren der Rekursiv-Playlists",
 			"sortModeExp": "Legt fest, wie Dateien und Playlists sortiert werden: Alphabetische Standardsortierung (z.B. '10' vor '2') oder natürliche Sortierung, die Zahlen im Namen korrekt einordnet (z.B. '2' vor '10'), wahlweise unter Beachtung der Groß-/Kleinschreibung.",
 			"recDepthExp": "Maximale Verzeichnistiefe, bis zu der beim Erstellen rekursiver Playlists in Unterordnern gesucht wird."
+		},
+		"sounds": {
+			"title": "Töne",
+			"desc": "Ton für jedes Ereignis, nie während der Wiedergabe und nie bei laufendem Einschlaftimer. Leer lassen für keinen Ton. Eine Datei wählst du im Dateibrowser per Rechtsklick über „Als Ton verwenden“ aus.",
+			"none": "kein Ton",
+			"pathHint": "Pfad auf der SD-Karte, beginnend mit /",
+			"event": {
+				"startup": "Start",
+				"card": "Karte akzeptiert",
+				"error": "Fehler (unbekannte Karte, Datei fehlt…)",
+				"download": "MediaHub-Download läuft",
+				"shutdown": "Ausschalten auf Wunsch"
+			}
 		},
 		"tabs": {
 			"playback": "Wiedergabe",
