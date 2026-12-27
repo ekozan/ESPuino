@@ -12,6 +12,7 @@
 #include "Common.h"
 #include "Ftp.h"
 #include "HallEffectSensor.h"
+#include "Improv.h"
 #include "IrReceiver.h"
 #include "Led.h"
 #include "Log.h"
@@ -225,6 +226,7 @@ void setup() {
 
 void loop() {
 	Wlan_Cyclic();
+	Improv_Cyclic();
 	Web_Cyclic();
 	if (OPMODE_BLUETOOTH_SINK == System_GetOperationMode()) {
 		// bluetooth speaker mode
