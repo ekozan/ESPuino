@@ -5,7 +5,7 @@
     python3 tools/prepare_web_installer.py
 
 The page in web-installer/ can then be served by any HTTPS web server (GitHub Pages,
-nginx...). Web Serial only works over HTTPS (or http://localhost).
+nginx...). Web Serial and Web Bluetooth only work over HTTPS (or http://localhost).
 """
 import json
 import shutil

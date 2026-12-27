@@ -3,10 +3,24 @@
 Page statique qui :
 
 - **installe ou met à jour le firmware par USB** depuis Chrome ou Edge sur ordinateur
-  ([ESP Web Tools](https://esphome.github.io/esp-web-tools/), Web Serial).
+  ([ESP Web Tools](https://esphome.github.io/esp-web-tools/), Web Serial) ;
+- **règle le WiFi** juste après l'installation (Improv Serial), ou **par Bluetooth** depuis un
+  téléphone (Improv BLE, Web Bluetooth : Chrome sur Android et ordinateur, appli Bluefy sur iPhone).
 
 L'image flashée (`firmware.factory.bin`) s'arrête à la fin de l'application : la NVS (réglages,
 cartes) et la carte SD sont conservées, sauf si « Effacer l'appareil » est coché.
+
+## Côté boîte
+
+| Comment | Quand |
+| --- | --- |
+| USB (Improv Serial) | toujours actif |
+| Bluetooth (Improv BLE) | 5 minutes, automatiquement si aucun WiFi connu n'est trouvé (point d'accès de secours ouvert), ou après **Suivant + Lecture** appuyés ensemble |
+| Autorisation | un appui sur **Lecture** (une minute pour envoyer le WiFi). Inutile après Suivant + Lecture |
+| « Faire sonner » | la boîte joue le jingle de démarrage |
+
+Le Bluetooth s'éteint et rend sa mémoire après la configuration ou les 5 minutes. Pour le relancer,
+il faut redémarrer la boîte.
 
 ## Publier
 
@@ -30,5 +44,5 @@ pio run -e boite-s3-n16r8
 python3 tools/prepare_web_installer.py
 ```
 
-puis servir le dossier `web-installer/` **en HTTPS** : le navigateur refuse l'USB sur une page en
-HTTP (sauf `http://localhost`).
+puis servir le dossier `web-installer/` **en HTTPS** : le navigateur refuse l'USB et le Bluetooth
+sur une page en HTTP (sauf `http://localhost`).
