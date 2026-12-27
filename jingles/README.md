@@ -1,6 +1,6 @@
 # Jingles de la boîte à musique
 
-Deux petits sons de boîte à musique, joués à l'allumage et à l'extinction.
+Petits sons de boîte à musique, joués par la boîte elle-même.
 
 | Fichier | Quand | Son |
 | --- | --- | --- |
@@ -14,8 +14,19 @@ L'extinction par minuterie, inactivité ou batterie faible reste **silencieuse**
 Copier les deux fichiers sur la carte SD dans `/jingles/` (chemins réglés par `JINGLE_STARTUP` et
 `JINGLE_SHUTDOWN` dans `src/settings-override.h`). Sans fichier, la boîte reste silencieuse.
 
-Le jingle de démarrage joue au volume de démarrage (plafonné par `BOOT_VOLUME_MAX`), celui
-d'extinction jamais plus fort que le volume initial. Poser une carte pendant le jingle le coupe.
+Poser une carte pendant le son de démarrage le coupe.
+
+## Événements
+
+Chaque son est lié à un événement (`src/Sounds.h`). Le code signale seulement l'événement, et
+`src/Sounds.cpp` décide quoi jouer. Les règles sont les mêmes pour tous :
+
+- jamais par-dessus une histoire, même en pause ;
+- rien quand la minuterie de sommeil est active, ni en Bluetooth ;
+- jamais plus fort que le volume initial (au démarrage : le volume de démarrage, plafonné par `BOOT_VOLUME_MAX`).
+
+L'événement « erreur » (carte inconnue, fichier absent, hub injoignable…) n'a pas de son par défaut :
+définir `JINGLE_ERROR` pour lui en donner un.
 
 ## Changer les sons
 

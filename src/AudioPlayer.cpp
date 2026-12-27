@@ -18,6 +18,7 @@
 #include "Rfid.h"
 #include "RotaryEncoder.h"
 #include "SdCard.h"
+#include "Sounds.h"
 #include "System.h"
 #include "VolumeCurveLut.h"
 #include "Web.h"
@@ -186,6 +187,7 @@ static constexpr uint32_t announcementTimeoutMs = 30000;
 // A jingle is played outside of any playlist (gPlayProperties.playlist may be nullptr): the info
 // callback must not try to derive a title from it.
 static volatile bool AudioPlayer_JingleActive = false;
+static bool AudioPlayer_JingleVolumeSet = false; // the decoder runs at the jingle's volume instead of the listener's
 
 static uint32_t AudioPlayer_resumeSeekPendingSecs = 0; // deferred resume-seek target (seconds); 0 = none pending (declared early: used by the audio_info evt_bitrate callback above AudioPlayer_Loop)
 Playlist *newPlayList = nullptr;
@@ -260,9 +262,12 @@ void Audio_InfoCallback(Audio::msg_t m) {
 		}
 		case Audio::evt_eof: { // end of file
 			Log_Printf(LOGLEVEL_INFO, "end of file:  %s", m.msg);
-			AudioPlayer_JingleActive = false;
-			gPlayProperties.trackFinished = true;
 			gPlayProperties.currentSpeechActive = false;
+			if (AudioPlayer_JingleActive) {
+				AudioPlayer_JingleActive = false; // not part of a playlist: no track has finished
+				break;
+			}
+			gPlayProperties.trackFinished = true;
 			break;
 		}
 		case Audio::evt_bitrate: {
@@ -863,9 +868,26 @@ bool AudioPlayer_PlayAnnouncement(const char *path) {
 	return true;
 }
 
-// Starts a jingle on the idle decoder. Its end-of-file reaches AudioPlayer_Loop() as a finished track
-// with no playlist, which simply leaves the player idle. Returns true if it is playing.
-static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume) {
+// The jingle is over or was cut: back to the listener's volume
+static void AudioPlayer_EndSound(void) {
+	AudioPlayer_JingleActive = false;
+	if (AudioPlayer_JingleVolumeSet) {
+		AudioPlayer_JingleVolumeSet = false;
+		audio->setVolume(AudioPlayer_CurrentVolume);
+	}
+}
+
+bool AudioPlayer_IsIdleForSound(void) {
+	if (audio == nullptr || audio->isRunning()) {
+		return false;
+	}
+	// A new playlist that has not started yet replaces whatever is paused. Otherwise "no playlist" is the
+	// only idle state: between two tracks and while a webstream connects, the decoder is not running either.
+	return newPlayListAvailable || gPlayProperties.playMode == NO_PLAYLIST;
+}
+
+// Starts a jingle on the idle decoder, outside of any playlist. Returns true if it is playing.
+bool AudioPlayer_StartSound(const char *path, const uint8_t volume) {
 	if (audio == nullptr || path == nullptr || System_GetOperationMode() != OPMODE_NORMAL) {
 		return false;
 	}
@@ -877,10 +899,10 @@ static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume) {
 		return false;
 	}
 	audio->setVolume(volume);
+	AudioPlayer_JingleVolumeSet = true;
 	AudioPlayer_JingleActive = true;
 	if (!audio->connecttoFS(gFSystem, gFSystem.rawPath(path).c_str())) {
-		AudioPlayer_JingleActive = false;
-		audio->setVolume(AudioPlayer_CurrentVolume);
+		AudioPlayer_EndSound();
 		Log_Printf(LOGLEVEL_ERROR, "Jingle could not be played: %s", path);
 		return false;
 	}
@@ -888,19 +910,21 @@ static bool AudioPlayer_StartJingle(const char *path, const uint8_t volume) {
 	return true;
 }
 
-void AudioPlayer_PlayStartupJingle(void) {
-#ifdef JINGLE_STARTUP
-	if (gPlayProperties.playMode == NO_PLAYLIST) {
-		// Right after boot the current volume is the (capped) boot volume: keep it, so that what comes
-		// next plays at the same level
-		AudioPlayer_StartJingle(JINGLE_STARTUP, AudioPlayer_CurrentVolume);
+void AudioPlayer_FeedSound(const uint32_t maxMs) {
+	const uint32_t start = millis();
+	while (AudioPlayer_JingleActive && audio->isRunning() && (millis() - start) < maxMs) {
+		audio->loop();
+		vTaskDelay(portTICK_PERIOD_MS * 5u);
 	}
-#endif
+}
+
+void AudioPlayer_PlayStartupJingle(void) {
+	Sound_Play(SoundEvent::Startup);
 }
 
 void AudioPlayer_PlayShutdownJingle(void) {
-#ifdef JINGLE_SHUTDOWN
-	if (audio == nullptr || System_GetOperationMode() != OPMODE_NORMAL) {
+	const String file = Sound_GetFileToPlay(SoundEvent::Shutdown);
+	if (audio == nullptr || file.isEmpty()) {
 		return;
 	}
 	// Save the audiobook position exactly as AudioPlayer_Exit() would, before the decoder is reused
@@ -912,19 +936,14 @@ void AudioPlayer_PlayShutdownJingle(void) {
 	gPlayProperties.pausePlay = true; // nothing is playing any more: AudioPlayer_Exit() must not save again
 
 	// Never louder than the initial volume, even after listening loud
-	if (!AudioPlayer_StartJingle(JINGLE_SHUTDOWN, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()))) {
+	if (!AudioPlayer_StartSound(file.c_str(), std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()))) {
 		return;
 	}
 	constexpr uint32_t jingleTimeoutMs = 5000; // backstop: never delay the shutdown for long
-	const uint32_t start = millis();
-	vTaskDelay(portTICK_PERIOD_MS * 50u);
-	while (audio->isRunning() && (millis() - start) < jingleTimeoutMs) {
-		vTaskDelay(portTICK_PERIOD_MS * 20u);
-	}
+	AudioPlayer_FeedSound(jingleTimeoutMs);
 	vTaskDelay(portTICK_PERIOD_MS * 150u); // let the I2S buffers drain before the amp is switched off
 	audio->stopSong();
-	AudioPlayer_JingleActive = false;
-#endif
+	AudioPlayer_EndSound();
 }
 
 // Set maxVolume depending on headphone-adjustment is enabled and headphone is/is not connected
@@ -1006,6 +1025,11 @@ void AudioPlayer_HeadphoneVolumeManager(void) {
 
 // Function to play music as task
 void AudioPlayer_Loop() {
+	if (AudioPlayer_JingleVolumeSet && (!AudioPlayer_JingleActive || !audio->isRunning())) {
+		AudioPlayer_EndSound();
+	}
+	Sound_Cyclic();
+
 	// Update playtime stats every 250 ms. Frozen while an announcement runs, so the web interface keeps
 	// showing the interrupted track's position instead of the announcement's.
 	if (!gPlayProperties.announcementActive && (millis() - AudioPlayer_LastPlaytimeStatsTimestamp) > 250) {
@@ -1046,8 +1070,8 @@ void AudioPlayer_Loop() {
 			// A freshly tapped card supersedes a running announcement: there is no longer anything to
 			// return to, so drop it without restoring. Same for a jingle.
 			gPlayProperties.announcementActive = false;
-			AudioPlayer_JingleActive = false;
 			audio->stopSong();
+			AudioPlayer_EndSound();
 
 			// destroy the old playlist and assign the new one
 			freePlaylist(gPlayProperties.playlist);
