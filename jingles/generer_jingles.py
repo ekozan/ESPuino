@@ -3,8 +3,7 @@
 
     python3 jingles/generer_jingles.py
 
-Nécessite numpy et ffmpeg. Produit demarrage.mp3 (arpège montant) et
-extinction.mp3 (arpège descendant) à côté de ce script : mono, 44,1 kHz,
+Nécessite numpy et ffmpeg. Produit les fichiers .mp3 à côté de ce script : mono, 44,1 kHz,
 96 kbit/s, sans balises ID3.
 """
 import pathlib
@@ -68,4 +67,6 @@ write_mp3(jingle([1568.0, 1174.7, 1568.0, 1174.7], step=0.22, ring=0.7) * 0.7, "
 # Do mi sol do (montant) puis sol mi do sol (descendant), dans l'aigu comme une boîte à musique
 write_mp3(jingle([1046.5, 1318.5, 1568.0, 2093.0], step=0.11, ring=0.9), "demarrage.mp3")
 write_mp3(jingle([1568.0, 1318.5, 1046.5, 784.0], step=0.16, ring=1.1), "extinction.mp3")
+# Carte lue : un petit « blip » de deux notes, court et discret
+write_mp3(jingle([2093.0, 2637.0], step=0.07, ring=0.3) * 0.6, "carte.mp3")
 print("ok")

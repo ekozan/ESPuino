@@ -139,6 +139,7 @@ bool AudioPlayer_PlayAnnouncement(const char *path);
 // Used by Sounds.cpp. A sound may start when nothing is playing or paused, loop() task only. It ends by
 // itself or is cut by the next playlist; the volume then goes back to what it was.
 bool AudioPlayer_IsIdleForSound(void);
+bool AudioPlayer_IsSoundPlaying(void);
 bool AudioPlayer_StartSound(const char *path, const uint8_t volume);
 // Where loop() does not run (setup, shutdown): the audio library only reads the file while it is fed. Returns
 // when the sound has ended or after maxMs. A short sound fits into the read buffer: once it is in there, it
