@@ -45,8 +45,8 @@ PARTS = {
     "C1": ("Device", "C_Polarized", "22uF", "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm", 127.0, 76.2, {"1": "EN", "2": "GND"}, "maintien EN ~2 s, 16 V"),
     "JP1": ("Jumper", "Jumper_2_Open", "FORCE", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", 116.84, 40.64, {"1": "VSYS", "2": "EN"}, "cavalier : allumage forcé (flash USB)"),
     # Amplifier switch
-    "Q3": ("Transistor_FET", "AO3401A", "AO3401", FP_SOT, 223.52, 58.42, {"1": "Q3_G", "2": "VSYS", "3": "AMP_VCC"}, "P-MOSFET, alimentation PAM8403"),
-    "R5": ("Device", "R", "100k", FP_R, 210.82, 45.72, {"1": "VSYS", "2": "Q3_G"}, "rappel grille Q3"),
+    "Q3": ("Transistor_FET", "AO3401A", "AO3401", FP_SOT, 223.52, 58.42, {"1": "Q3_G", "2": "3V3", "3": "AMP_VCC"}, "P-MOSFET, alimentation PAM8403 depuis le 3,3 V"),
+    "R5": ("Device", "R", "100k", FP_R, 210.82, 45.72, {"1": "3V3", "2": "Q3_G"}, "rappel grille Q3"),
     "Q4": ("Transistor_FET", "2N7002", "2N7002", FP_SOT, 190.5, 76.2, {"1": "Q4_G", "2": "GND", "3": "Q3_G"}, "N-MOSFET, commande par le GPIO17"),
     "R6": ("Device", "R", "1k", FP_R, 172.72, 81.28, {"1": "PA_EN", "2": "Q4_G"}, "série grille Q4"),
     "R7": ("Device", "R", "100k", FP_R, 182.88, 88.9, {"1": "Q4_G", "2": "GND"}, "rappel grille Q4"),
@@ -57,7 +57,7 @@ PARTS = {
     "C3": ("Device", "C", "100nF", "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm", 215.9, 154.94, {"1": "VBAT_ADC", "2": "GND"}, "filtrage ADC"),
     # Connectors
     "J1": ("Connector", "Screw_Terminal_01x03", "BAT+/VSYS/GND", "TerminalBlock:TerminalBlock_bornier-3_P5.08mm", 63.5, 134.62, {"1": "BAT+", "2": "VSYS", "3": "GND"}, "entrée : batterie (après BMS), VSYS (sortie diodes OU), masse"),
-    "J2": ("Connector", "Screw_Terminal_01x02", "EN/GND", "TerminalBlock:TerminalBlock_bornier-2_P5.08mm", 63.5, 157.48, {"1": "EN", "2": "GND"}, "sortie : EN du TPS63020"),
+    "J2": ("Connector", "Screw_Terminal_01x03", "EN/3V3/GND", "TerminalBlock:TerminalBlock_bornier-3_P5.08mm", 63.5, 157.48, {"1": "EN", "2": "3V3", "3": "GND"}, "module TPS63020 : EN (sortie), VOUT 3,3 V (entrée, pour l'ampli), masse"),
     "J3": ("Connector", "Screw_Terminal_01x02", "AMP+/GND", "TerminalBlock:TerminalBlock_bornier-2_P5.08mm", 104.14, 134.62, {"1": "AMP_VCC", "2": "GND"}, "sortie : alimentation PAM8403"),
     "J4": ("Connector_Generic", "Conn_01x02", "BTN_PLAY", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", 104.14, 157.48, {"1": "BTN", "2": "GND"}, "bouton Lecture (jaune)"),
     "J5": ("Connector_Generic", "Conn_01x05", "ESP32", "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical", 139.7, 144.78, {"1": "PWR_HOLD", "2": "PA_EN", "3": "PLAY", "4": "VBAT_ADC", "5": "GND"}, "vers l'ESP : GPIO48, GPIO17, GPIO18, GPIO1, GND"),
@@ -70,7 +70,7 @@ TEXTS = [
      "Relâché trop tôt : C1 + R2 gardent EN ~2 s. D4 laisse l'ESP lire le bouton (GPIO18, pull-up interne).\n"
      "FORCE (JP1) : à poser pour flasher par USB sans appuyer sur Lecture.", 1.27),
     (165.1, 30.48, "COUPURE AMPLI (PAM8403)", 2.0),
-    (165.1, 104.14, "GPIO17 haut = ampli alimenté. Coupé en veille et prise casque branchée.", 1.27),
+    (165.1, 104.14, "GPIO17 haut = ampli alimenté par le 3,3 V du TPS63020 (même puissance sur batterie et sur USB).\nCoupé en veille et prise casque branchée.", 1.27),
     (165.1, 116.84, "MESURE BATTERIE (GPIO1)", 2.0),
     (165.1, 172.72, "100k / 100k : 3,6 V -> 1,8 V à l'ADC (rdiv1 = rdiv2 = 100). ~18 µA permanents.", 1.27),
     (40.64, 124.46, "CONNECTEURS", 2.0),
@@ -167,7 +167,7 @@ def build_schematic():
                 items.append(f'  (label "{net}" (at {fmt(b[0])} {fmt(b[1])} {ang_l}) (fields_autoplaced) (effects (font (size 1.27 1.27)) (justify {j} bottom)) (uuid {uid("lbl", ref, num)}))')
 
     # GND, VSYS and BAT+ only come from the connector: flag them as driven for the ERC
-    for i, net in enumerate(["GND", "VSYS", "BAT+"]):
+    for i, net in enumerate(["GND", "VSYS", "BAT+", "3V3"]):
         fx, fy = 40.64 + i * 12.7, 180.34
         libsyms["power:PWR_FLAG"] = lib_symbol("power", "PWR_FLAG")
         power("PWR_FLAG", fx, fy, i + 1)
@@ -208,7 +208,7 @@ def build_schematic():
 BX, BY, BW, BH = 100.0, 100.0, 75.0, 55.0
 PLACE = {
     # connectors on the edges (pin 1 = square pad, at the top)
-    "J1": (104.5, 112.0, 270), "J2": (104.5, 136.0, 270), "J3": (171.0, 124.0, 270),
+    "J1": (104.5, 112.0, 270), "J2": (104.5, 133.0, 270), "J3": (171.0, 124.0, 270),
     "J5": (118.0, 104.0, 90), "J4": (136.0, 104.0, 90), "JP1": (145.0, 104.0, 90),
     # latch (left)
     "R1": (117.0, 110.0, 0), "Q1": (134.0, 111.0, 0),
@@ -221,12 +221,12 @@ PLACE = {
     "R5": (147.0, 125.0, 0), "Q3": (162.0, 122.0, 0), "Q4": (162.0, 132.0, 0),
     "R6": (147.0, 133.0, 0), "R7": (147.0, 137.0, 0), "C2": (160.0, 146.0, 0),
 }
-REF_POS = {"J1": (104.5, 128.0), "J2": (104.5, 147.0), "J3": (171.0, 136.0)}
+REF_POS = {"J1": (104.5, 128.0), "J2": (108.6, 148.2), "J3": (171.0, 136.0)}
 HOLE_POS = [(103.5, 103.5), (171.5, 103.5), (103.5, 151.5), (171.5, 151.5)]
 # (x, y, text, justify) - connector pin names, hand-wiring aid
 SILK = [
     (109.2, 112.0, "BAT+", "L"), (109.2, 117.08, "VSYS", "L"), (109.2, 122.16, "GND", "L"),
-    (109.2, 136.0, "EN", "L"), (109.2, 141.08, "GND", "L"),
+    (109.2, 133.0, "EN", "L"), (109.2, 138.08, "3V3", "L"), (109.2, 143.16, "GND", "L"),
     (171.0, 119.2, "AMP+", "C"), (171.0, 133.9, "GND", "C"),
     (118.0, 106.3, "48", "C"), (120.54, 106.3, "17", "C"), (123.08, 106.3, "18", "C"),
     (125.62, 106.3, "1", "C"), (128.16, 106.3, "G", "C"),
