@@ -2643,6 +2643,21 @@
 				</form>
 				</div>
 			</div>
+			<div class="container mt-5" id="siteUpdate" style="display:none;">
+				<legend id="legendfwupdatesite" data-i18n="tools.fwupdate.site.title"></legend>
+				<div class="settings-group-card">
+				<p data-i18n="tools.fwupdate.site.desc"></p>
+				<p id="siteUpdateStatus" role="status"></p>
+				<button type="button" class="btn btn-primary mb-3" id="siteUpdateButton" style="display:none;"></button>
+				<div id="siteUpdateProgress"
+					class="progress upload-progress-bar position-relative" style="display:none;">
+					<div class="progress-bar" role="progressbar" aria-labelledby="legendfwupdatesite"></div>
+					<div
+						class="label d-flex position-absolute flex-column align-self-center text-center w-100 text-nowrap text-light">
+					</div>
+				</div>
+				</div>
+			</div>
 			<div class="container mt-5" id="githubUpdate">
 				<legend id="legendfwupdategithub" data-i18n="tools.fwupdate.github.title"></legend>
 				<div class="settings-group-card">
@@ -3525,6 +3540,13 @@
 					showGithubUpdateUnavailable(i18next.t("tools.fwupdate.github.notAvailableOta"));
 					return;
 				}
+				if (sw.updateUrl) {
+					// This build comes from its own site: the official firmwares don't fit it
+					$('#githubUpdate').hide();
+					$('#siteUpdate').show();
+					await checkSiteUpdate(sw);
+					return;
+				}
 				if (sw.customBuild) {
 					showGithubUpdateUnavailable(i18next.t("tools.fwupdate.github.notAvailableCustomBuild"));
 					return;
@@ -3604,9 +3626,52 @@
 			}
 		}
 
-		async function installGithubFirmware(sha, path) {
-			const rawUrl = `https://raw.githubusercontent.com/${GITHUB_FW_REPO}/${sha}/${path}`;
-			const gup = $('#githubUpdateProgress');
+		/* One-click update from the site this build was published on (FIRMWARE_UPDATE_URL) */
+		async function checkSiteUpdate(sw) {
+			const status = $('#siteUpdateStatus').removeClass('text-warning').text(i18next.t("tools.fwupdate.github.searching"));
+			const button = $('#siteUpdateButton').off('click').hide();
+			const fail = function (text) {
+				status.addClass('text-warning').text(text);
+			};
+			let manifest;
+			let firmwareUrl;
+			try {
+				const resp = await fetch(new URL("manifest.json", sw.updateUrl), { cache: "no-store" });
+				if (!resp.ok) {
+					throw new Error(resp.statusText);
+				}
+				manifest = await resp.json();
+				firmwareUrl = new URL(manifest.ota.path, sw.updateUrl);
+				firmwareUrl.searchParams.set("v", manifest.version); // no stale copy of an older build
+			} catch (e) {
+				fail(i18next.t("tools.fwupdate.site.fetchError"));
+				console.log("Could not read the update site", e);
+				return;
+			}
+			if (manifest.ota.platform !== sw.platform) {
+				fail(i18next.t("tools.fwupdate.site.wrongPlatform", { platform: sw.platform }));
+				return;
+			}
+			const clean = (version) => version.replace(/^Git-revision: /, '').replace(/-dirty$/, '');
+			const versions = { installed: clean(sw.git), available: clean(manifest.version) };
+			const upToDate = versions.installed === versions.available;
+			status.text(i18next.t(upToDate ? "tools.fwupdate.site.upToDate" : "tools.fwupdate.site.available", versions));
+			button.text(i18next.t(upToDate ? "tools.fwupdate.site.reinstall" : "tools.fwupdate.site.update"))
+				.toggleClass('btn-primary', !upToDate).toggleClass('btn-secondary', upToDate)
+				.on('click', async function () {
+					button.prop('disabled', true); // one installation at a time
+					if (!await installFirmwareFromUrl(firmwareUrl, $('#siteUpdateProgress'), manifest.ota.size)) {
+						button.prop('disabled', false);
+					}
+				}).show();
+		}
+
+		function installGithubFirmware(sha, path) {
+			return installFirmwareFromUrl(`https://raw.githubusercontent.com/${GITHUB_FW_REPO}/${sha}/${path}`, $('#githubUpdateProgress'));
+		}
+
+		// Downloads a firmware in the browser and hands it to /update. Resolves to true once installed.
+		async function installFirmwareFromUrl(rawUrl, gup, expectedSize) {
 			gup.show().addClass('bg-primary bg-opacity-75');
 			$('.progress-bar', gup).removeClass('bg-danger').css('width', '0%');
 			$(".label", gup).text(i18next.t("files.upload.timeCalc"));
@@ -3617,18 +3682,23 @@
 					throw new Error(blobResp.statusText);
 				}
 				blob = await blobResp.blob();
+				// An ESP32 application image starts with 0xE9: never send an error page or half a file to the box
+				const firstByte = new Uint8Array(await blob.slice(0, 1).arrayBuffer())[0];
+				if (firstByte !== 0xE9 || (expectedSize && blob.size !== expectedSize)) {
+					throw new Error("Unexpected file (" + blob.size + " bytes)");
+				}
 			} catch (e) {
 				gup.removeClass('bg-primary bg-opacity-75');
 				$('.progress-bar', gup).addClass('bg-danger');
-				$(".label", gup).text(i18next.t("tools.fwupdate.github.fetchError"));
-				toaster.error(i18next.t("tools.fwupdate.github.fetchError"));
-				console.log("Error downloading github firmware", e);
-				return;
+				$(".label", gup).text(i18next.t("tools.fwupdate.downloadError"));
+				toaster.error(i18next.t("tools.fwupdate.downloadError"));
+				console.log("Error downloading firmware", e);
+				return false;
 			}
 			const data = new FormData();
 			data.append('firmwareUpload', blob, 'firmware.bin');
 			const startTime = new Date().getTime();
-			$.ajax({
+			return new Promise((resolve) => $.ajax({
 				url: '/update',
 				type: 'POST',
 				data: data,
@@ -3664,14 +3734,16 @@
 				success: function () {
 					$(".label", gup).text(i18next.t("files.upload.success", { elapsed: "00:00", speed: "0,00" }));
 					restartDevice();
+					resolve(true);
 				},
 				error: function (request) {
 					gup.removeClass('bg-primary bg-opacity-75');
 					$('.progress-bar', gup).addClass('bg-danger');
 					$(".label", gup).text(i18next.t("files.upload.error") + ": " + request.statusText);
 					toaster.error(i18next.t("files.upload.error") + ': ' + request.statusText);
+					resolve(false);
 				}
-			});
+			}));
 		}
 		/* File Upload */
 		// Each selected file is sent as its own raw (application/octet-stream)

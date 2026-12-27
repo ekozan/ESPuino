@@ -688,6 +688,17 @@
 			"title": "Firmware-Update",
 			"button": "Firmware hochladen",
 			"desc": "Hier kann ein Firmware-Update durchgeführt werden.",
+			"downloadError": "Die Firmware konnte nicht vollständig heruntergeladen werden. Es wurde nichts installiert.",
+			"site": {
+				"title": "Update von der Installationsseite",
+				"desc": "Installiert die für diese Box veröffentlichte Firmware über WLAN. Einstellungen, Karten und Musik bleiben erhalten. Dein Handy oder Computer braucht Internetzugang.",
+				"available": "Ein Update ist verfügbar: {{available}} (installiert: {{installed}}).",
+				"upToDate": "Aktuell ({{installed}}).",
+				"update": "Aktualisieren",
+				"reinstall": "Erneut installieren",
+				"fetchError": "Die Update-Seite ist nicht erreichbar. Prüfe den Internetzugang dieses Handys oder Computers.",
+				"wrongPlatform": "Die veröffentlichte Firmware passt nicht zu diesem Board ({{platform}})."
+			},
 			"github": {
 				"title": "Firmware von GitHub laden",
 				"desc": "Lädt eine fertig gebaute Firmware direkt aus dem ESPuino-Firmware-Repository und installiert sie – ohne manuellen Download.",
