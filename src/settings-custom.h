@@ -78,7 +78,7 @@
 
     // I2C-configuration (necessary for RC522 [only via i2c - not spi!] or port-expander)
     #ifdef I2C_2_ENABLE
-        #define ext_IIC_CLK                 18          // i2c-SCL (clock)
+        #define ext_IIC_CLK                 14          // i2c-SCL (clock); nothing connected. Not 18: that is the Play button
         #define ext_IIC_DATA                21          // i2c-SDA (data)
     #endif
 
