@@ -3,12 +3,31 @@
 
 #include "Improv.h"
 
+#include "AudioPlayer.h"
 #include "Log.h"
 #include "System.h"
 #include "Wlan.h"
 #include "gitrevision.h"
 
+// Improv BLE needs a BLE host: NimBLE on the S3 (sdkconfig.defaults.esp32s3). The classic ESP32
+// builds only enable Classic Bluetooth for A2DP, so they get Improv Serial only.
+#if defined(CONFIG_BT_NIMBLE_ENABLED) || defined(CONFIG_BT_BLE_ENABLED)
+	#define IMPROV_BLE_SUPPORTED
+	#include <BLEDevice.h>
+	#include <BLEServer.h>
+#endif
+
+#ifdef IMPROV_BLE_SUPPORTED
+// The Arduino core releases the Bluetooth controller memory at boot unless a library claims it:
+// keep it, Improv BLE may start later (no known WiFi, button combination). It is released for good
+// by BLEDevice::deinit(true) once the Bluetooth setup is over.
+extern "C" bool bleInUse(void) {
+	return true;
+}
+#endif
 #include <WiFi.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <vector>
 
 // ---------------------------------------------------------------------------------------------
@@ -17,7 +36,9 @@
 namespace {
 
 enum ImprovState : uint8_t {
-	StateAuthorized = 0x02, // "ready"
+	StateStopped = 0x00,
+	StateAuthRequired = 0x01, // BLE only
+	StateAuthorized = 0x02, // "ready" over serial
 	StateProvisioning = 0x03,
 	StateProvisioned = 0x04,
 };
@@ -27,12 +48,13 @@ enum ImprovError : uint8_t {
 	ErrorInvalidRpc = 0x01,
 	ErrorUnknownRpc = 0x02,
 	ErrorUnableToConnect = 0x03,
+	ErrorNotAuthorized = 0x04,
 	ErrorUnknown = 0xFF,
 };
 
 enum ImprovCommand : uint8_t {
 	CmdWifiSettings = 0x01,
-	CmdRequestState = 0x02,
+	CmdIdentifyOrState = 0x02, // BLE: identify, serial: request current state
 	CmdDeviceInfo = 0x03,
 	CmdScanNetworks = 0x04,
 };
@@ -44,17 +66,55 @@ enum SerialType : uint8_t {
 	TypeRpcResult = 0x04,
 };
 
+enum class Channel : uint8_t {
+	None,
+	Serial,
+	Ble
+};
+
 constexpr uint32_t ProvisionTimeoutMs = 30000;
+constexpr uint32_t AuthorizedDurationMs = 60000;
+constexpr uint32_t BleWindowMs = 5 * 60000; // BLE switched off after this without a client
+constexpr uint32_t BleLingerAfterSuccessMs = 15000; // lets the client read the URL
+
+const char *ServiceUuid = "00467768-6228-2272-4663-277478268000";
+const char *StateUuid = "00467768-6228-2272-4663-277478268001";
+const char *ErrorUuid = "00467768-6228-2272-4663-277478268002";
+const char *RpcCommandUuid = "00467768-6228-2272-4663-277478268003";
+const char *RpcResultUuid = "00467768-6228-2272-4663-277478268004";
+const char *CapabilitiesUuid = "00467768-6228-2272-4663-277478268005";
 
 // ---------------------------------------------------------------------------------------------
-// State (loop() only)
+// State shared by both channels (loop() only, except the BLE inbox)
 // ---------------------------------------------------------------------------------------------
-bool provisioning = false;
+Channel provisioningChannel = Channel::None;
 String provisioningSsid;
 uint32_t provisioningStart = 0;
 
 // Serial parser
 std::vector<uint8_t> serialBuffer;
+
+#ifdef IMPROV_BLE_SUPPORTED
+// BLE
+bool bleRunning = false;
+bool bleReleased = false; // BLEDevice::deinit(true) frees the controller memory for good
+ImprovState bleState = StateStopped;
+uint32_t bleStartedAt = 0;
+volatile bool bleClientConnected = false;
+volatile bool bleAuthorizeRequest = false;
+BLEServer *bleServer = nullptr;
+BLECharacteristic *bleStateChar = nullptr;
+BLECharacteristic *bleErrorChar = nullptr;
+BLECharacteristic *bleRpcResultChar = nullptr;
+
+// Written by the NimBLE host task, consumed by loop()
+SemaphoreHandle_t bleInboxMutex = nullptr;
+std::vector<uint8_t> bleInbox;
+volatile bool bleInboxFull = false;
+
+#endif
+uint32_t bleAuthorizedAt = 0;
+uint32_t bleProvisionedAt = 0;
 
 uint8_t checksum(const uint8_t *data, size_t len) {
 	uint8_t sum = 0;
@@ -123,19 +183,21 @@ void serialSendError(ImprovError error) {
 }
 
 ImprovState serialCurrentState() {
-	if (provisioning) {
+	if (provisioningChannel == Channel::Serial) {
 		return StateProvisioning;
 	}
 	return Wlan_IsConnected() ? StateProvisioned : StateAuthorized;
 }
 
-void startProvisioning(const WiFiSettings &settings) {
+void startProvisioning(Channel channel, const WiFiSettings &settings) {
 	Log_Printf(LOGLEVEL_NOTICE, "Improv: WiFi '%s' received, connecting", settings.ssid.c_str());
 	if (!Wlan_ProvisionNetwork(settings)) {
-		serialSendError(ErrorUnknown);
+		if (channel == Channel::Serial) {
+			serialSendError(ErrorUnknown);
+		}
 		return;
 	}
-	provisioning = true;
+	provisioningChannel = channel;
 	provisioningSsid = settings.ssid;
 	provisioningStart = millis();
 }
@@ -157,14 +219,14 @@ void serialHandleRpc(const uint8_t *data, size_t len) {
 				return;
 			}
 			serialSendError(ErrorNone);
-			startProvisioning(settings);
+			startProvisioning(Channel::Serial, settings);
 			serialSendState(serialCurrentState());
 			break;
 		}
-		case CmdRequestState:
+		case CmdIdentifyOrState:
 			serialSendState(serialCurrentState());
 			if (Wlan_IsConnected()) {
-				serialSend(TypeRpcResult, buildRpcResult(CmdRequestState, {deviceUrl()}));
+				serialSend(TypeRpcResult, buildRpcResult(CmdIdentifyOrState, {deviceUrl()}));
 			}
 			break;
 		case CmdDeviceInfo:
@@ -228,21 +290,249 @@ void serialPoll() {
 	}
 }
 
-void provisioningCyclic() {
-	if (!provisioning) {
+#ifdef IMPROV_BLE_SUPPORTED
+// ---------------------------------------------------------------------------------------------
+// BLE channel
+// ---------------------------------------------------------------------------------------------
+void bleSetState(ImprovState state) {
+	bleState = state;
+	if (bleStateChar != nullptr) {
+		uint8_t value = state;
+		bleStateChar->setValue(&value, 1);
+		bleStateChar->notify();
+	}
+}
+
+void bleSetError(ImprovError error) {
+	if (bleErrorChar != nullptr) {
+		uint8_t value = error;
+		bleErrorChar->setValue(&value, 1);
+		bleErrorChar->notify();
+	}
+}
+
+void bleSendResult(uint8_t command, const std::vector<String> &strings) {
+	if (bleRpcResultChar == nullptr) {
 		return;
 	}
+	std::vector<uint8_t> out = buildRpcResult(command, strings);
+	out.push_back(checksum(out.data(), out.size()));
+	bleRpcResultChar->setValue(out.data(), out.size());
+	bleRpcResultChar->notify();
+}
+
+class ServerCallbacks : public BLEServerCallbacks {
+	void onConnect(BLEServer *) override {
+		bleClientConnected = true;
+	}
+	void onDisconnect(BLEServer *server) override {
+		bleClientConnected = false;
+		server->startAdvertising(); // stay discoverable for another try
+	}
+};
+
+class RpcCallbacks : public BLECharacteristicCallbacks {
+	void onWrite(BLECharacteristic *characteristic) override {
+		String value = characteristic->getValue();
+		if (bleInboxMutex == nullptr || value.length() == 0) {
+			return;
+		}
+		xSemaphoreTake(bleInboxMutex, portMAX_DELAY);
+		bleInbox.assign(value.c_str(), value.c_str() + value.length());
+		bleInboxFull = true;
+		xSemaphoreGive(bleInboxMutex);
+	}
+};
+
+void bleStop() {
+	if (!bleRunning) {
+		return;
+	}
+	Log_Println("Improv: Bluetooth off", LOGLEVEL_NOTICE);
+	bleRunning = false;
+	bleStateChar = bleErrorChar = bleRpcResultChar = nullptr;
+	bleServer = nullptr;
+	BLEDevice::deinit(true); // gives the controller memory back to WiFi and audio
+	bleReleased = true;
+	bleState = StateStopped;
+}
+
+void bleHandleRpc(const std::vector<uint8_t> &data) {
+	if (data.size() < 3 || data[1] + 3u > data.size() || checksum(data.data(), data[1] + 2u) != data[data[1] + 2u]) {
+		bleSetError(ErrorInvalidRpc);
+		return;
+	}
+	const uint8_t command = data[0];
+	switch (command) {
+		case CmdWifiSettings: {
+			if (bleState != StateAuthorized) {
+				bleSetError(ErrorNotAuthorized);
+				return;
+			}
+			WiFiSettings settings;
+			if (!parseWifiSettings(data.data() + 2, data[1], settings)) {
+				bleSetError(ErrorInvalidRpc);
+				return;
+			}
+			bleSetError(ErrorNone);
+			bleSetState(StateProvisioning);
+			startProvisioning(Channel::Ble, settings);
+			if (provisioningChannel != Channel::Ble) {
+				bleSetState(StateAuthorized);
+				bleSetError(ErrorUnknown);
+			}
+			break;
+		}
+		case CmdIdentifyOrState:
+			bleSetError(ErrorNone);
+			AudioPlayer_PlayStartupJingle(); // "here I am"
+			break;
+		default:
+			bleSetError(ErrorUnknownRpc);
+			break;
+	}
+}
+
+void bleStart(bool authorized) {
+	if (bleRunning) {
+		if (authorized && bleState == StateAuthRequired) {
+			Improv_Authorize();
+		}
+		return;
+	}
+	if (bleReleased) {
+		Log_Println("Improv: Bluetooth was already used since boot, restart the box to use it again", LOGLEVEL_ERROR);
+		System_IndicateError();
+		return;
+	}
+	if (bleInboxMutex == nullptr) {
+		bleInboxMutex = xSemaphoreCreateMutex();
+	}
+
+	String name = Wlan_GetHostname();
+	if (name.isEmpty()) {
+		name = "ESPuino";
+	}
+	if (!BLEDevice::init(name)) {
+		Log_Println("Improv: Bluetooth could not be started", LOGLEVEL_ERROR);
+		return;
+	}
+	bleServer = BLEDevice::createServer();
+	bleServer->setCallbacks(new ServerCallbacks());
+	BLEService *service = bleServer->createService(ServiceUuid);
+
+	bleStateChar = service->createCharacteristic(StateUuid, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+	bleErrorChar = service->createCharacteristic(ErrorUuid, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+	BLECharacteristic *rpc = service->createCharacteristic(RpcCommandUuid, BLECharacteristic::PROPERTY_WRITE);
+	rpc->setCallbacks(new RpcCallbacks());
+	bleRpcResultChar = service->createCharacteristic(RpcResultUuid, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+	BLECharacteristic *capabilities = service->createCharacteristic(CapabilitiesUuid, BLECharacteristic::PROPERTY_READ);
+	uint8_t caps = 0x01; // identify: plays the startup jingle
+	capabilities->setValue(&caps, 1);
+	uint8_t none = ErrorNone;
+	bleErrorChar->setValue(&none, 1);
+	service->start();
+
+	BLEAdvertising *advertising = BLEDevice::getAdvertising();
+	advertising->addServiceUUID(ServiceUuid);
+	advertising->setScanResponse(true);
+	BLEDevice::startAdvertising();
+
+	bleRunning = true;
+	bleStartedAt = millis();
+	bleProvisionedAt = 0;
+	bleSetState(authorized ? StateAuthorized : StateAuthRequired);
+	bleAuthorizedAt = millis();
+	Log_Printf(LOGLEVEL_NOTICE, "Improv: Bluetooth setup on as '%s' (%s)", name.c_str(), authorized ? "authorized" : "press Play to authorize");
+	AudioPlayer_PlayStartupJingle();
+}
+
+void bleCyclic() {
+	// Automatic start: the box could not join any known WiFi and opened its setup access point
+	static bool autoStarted = false;
+	if (!autoStarted && !bleRunning && !bleReleased && strcmp(Wlan_GetConnectState(), "ap") == 0) {
+		autoStarted = true;
+		bleStart(false);
+	}
+	if (!bleRunning) {
+		return;
+	}
+
+	if (bleAuthorizeRequest) {
+		bleAuthorizeRequest = false;
+		if (bleState == StateAuthRequired || bleState == StateAuthorized) {
+			bleAuthorizedAt = millis();
+			if (bleState == StateAuthRequired) {
+				Log_Println("Improv: authorized", LOGLEVEL_NOTICE);
+				bleSetState(StateAuthorized);
+			}
+		}
+	}
+
+	if (bleInboxFull) {
+		std::vector<uint8_t> data;
+		xSemaphoreTake(bleInboxMutex, portMAX_DELAY);
+		data.swap(bleInbox);
+		bleInboxFull = false;
+		xSemaphoreGive(bleInboxMutex);
+		bleHandleRpc(data);
+	}
+
+	if (bleState == StateAuthorized && millis() - bleAuthorizedAt > AuthorizedDurationMs) {
+		bleSetState(StateAuthRequired);
+	}
+	if (bleProvisionedAt != 0 && millis() - bleProvisionedAt > BleLingerAfterSuccessMs) {
+		bleStop();
+		return;
+	}
+	if (!bleClientConnected && bleState != StateProvisioning && millis() - bleStartedAt > BleWindowMs) {
+		bleStop();
+	}
+}
+
+#else
+bool bleRunning = false;
+void bleSetState(ImprovState) {
+}
+void bleSetError(ImprovError) {
+}
+void bleSendResult(uint8_t, const std::vector<String> &) {
+}
+void bleStart(bool) {
+	Log_Println("Improv: no Bluetooth LE in this build", LOGLEVEL_ERROR);
+}
+void bleCyclic() {
+}
+#endif
+
+void provisioningCyclic() {
+	if (provisioningChannel == Channel::None) {
+		return;
+	}
+	const Channel channel = provisioningChannel;
 	if (connectedTo(provisioningSsid)) {
-		provisioning = false;
+		provisioningChannel = Channel::None;
 		Log_Printf(LOGLEVEL_NOTICE, "Improv: connected, %s", deviceUrl().c_str());
-		serialSendState(StateProvisioned);
-		serialSend(TypeRpcResult, buildRpcResult(CmdWifiSettings, {deviceUrl()}));
+		if (channel == Channel::Serial) {
+			serialSendState(StateProvisioned);
+			serialSend(TypeRpcResult, buildRpcResult(CmdWifiSettings, {deviceUrl()}));
+		} else if (bleRunning) {
+			bleSetState(StateProvisioned);
+			bleSendResult(CmdWifiSettings, {deviceUrl()});
+			bleProvisionedAt = millis();
+		}
 		System_IndicateOk();
 	} else if (millis() - provisioningStart > ProvisionTimeoutMs) {
-		provisioning = false;
+		provisioningChannel = Channel::None;
 		Log_Printf(LOGLEVEL_ERROR, "Improv: could not join '%s'", provisioningSsid.c_str());
-		serialSendError(ErrorUnableToConnect);
-		serialSendState(StateAuthorized);
+		if (channel == Channel::Serial) {
+			serialSendError(ErrorUnableToConnect);
+			serialSendState(StateAuthorized);
+		} else if (bleRunning) {
+			bleSetError(ErrorUnableToConnect);
+			bleSetState(StateAuthorized);
+			bleAuthorizedAt = millis(); // let them retype the password without pressing Play again
+		}
 		System_IndicateError();
 	}
 }
@@ -252,4 +542,15 @@ void provisioningCyclic() {
 void Improv_Cyclic(void) {
 	serialPoll();
 	provisioningCyclic();
+	bleCyclic();
+}
+
+void Improv_StartBle(bool authorized) {
+	bleStart(authorized);
+}
+
+void Improv_Authorize(void) {
+#ifdef IMPROV_BLE_SUPPORTED
+	bleAuthorizeRequest = true;
+#endif
 }

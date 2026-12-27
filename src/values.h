@@ -61,6 +61,7 @@
 #define CMD_TOGGLE_AMBIENT_LIGHT		 153 // Command: toggles the ambient light
 #define CMD_BRIGHTNESS_UP				 154 // Command: raise LED-brightness by one step
 #define CMD_BRIGHTNESS_DOWN				 155 // Command: lower LED-brightness by one step
+#define CMD_IMPROV_BLE					 188 // Command: switch on the Bluetooth WiFi setup (Improv BLE) for a few minutes, already authorized
 
 #define CMD_PLAYPAUSE	   170 // Command: play/pause
 #define CMD_PREVTRACK	   171 // Command: previous track
