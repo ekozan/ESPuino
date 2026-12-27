@@ -1641,6 +1641,9 @@ void handleGetInfo(AsyncWebServerRequest *request) {
 		softwareObj["idf"] = String(ESP.getSdkVersion());
 		softwareObj["platform"] = (String) espuinoPlatform;
 		softwareObj["customBuild"] = espuinoCustomBuild;
+#ifdef FIRMWARE_UPDATE_URL
+		softwareObj["updateUrl"] = FIRMWARE_UPDATE_URL;
+#endif
 #ifdef BOARD_HAS_16MB_FLASH_AND_OTA_SUPPORT
 		softwareObj["otaSupported"] = true;
 #else

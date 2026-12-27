@@ -688,6 +688,17 @@
 			"title": "Mise à jour du micrologiciel",
 			"button": "Télécharger le micrologiciel",
 			"desc": "La mise à jour du micrologiciel peut être effectuée ici.",
+			"downloadError": "Le micrologiciel n'a pas pu être téléchargé entièrement. Rien n'a été installé.",
+			"site": {
+				"title": "Mise à jour depuis le site d'installation",
+				"desc": "Installe par WiFi le micrologiciel publié pour cette boîte. Les réglages, les cartes et la musique sont conservés. Votre téléphone ou ordinateur doit avoir accès à Internet.",
+				"available": "Une mise à jour est disponible : {{available}} (installée : {{installed}}).",
+				"upToDate": "À jour ({{installed}}).",
+				"update": "Mettre à jour",
+				"reinstall": "Réinstaller",
+				"fetchError": "Le site de mise à jour est injoignable. Vérifiez l'accès à Internet de ce téléphone ou ordinateur.",
+				"wrongPlatform": "Le micrologiciel publié n'est pas prévu pour cette carte ({{platform}})."
+			},
 			"github": {
 				"title": "Charger le micrologiciel depuis GitHub",
 				"desc": "Télécharge un micrologiciel prêt à l'emploi directement depuis le dépôt ESPuino-Firmware et l'installe – sans téléchargement manuel.",
