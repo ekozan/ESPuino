@@ -172,6 +172,10 @@
 	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"
 	#define JINGLE_SHUTDOWN "/jingles/extinction.mp3"
 
+	// Site published by the web-installer workflow: the web interface ("Updates" tab) offers the
+	// firmware found there and installs it over WiFi. Without it: official builds only, as usual.
+	#define FIRMWARE_UPDATE_URL "https://ekozan.github.io/ESPuino/"
+
 	//#define CONTROLS_LOCKED_BY_DEFAULT			// If set the controls are locked at boot
 	#define INCLUDE_ROTARY_IN_CONTROLS_LOCK			// If set the rotary encoder is locked if controls are locked
 

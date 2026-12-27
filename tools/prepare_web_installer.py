@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / ".pio" / "build" / ENV
 SITE = ROOT / "web-installer"
 IMAGE = "firmware/espuino-boite-s3.bin"
+OTA_IMAGE = "firmware/firmware-ota.bin"
 
 
 def version() -> str:
@@ -40,13 +41,16 @@ def main() -> int:
     target = SITE / IMAGE
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(factory, target)
-    shutil.copyfile(BUILD / "firmware.bin", target.with_name("firmware-ota.bin"))
+    ota = SITE / OTA_IMAGE
+    shutil.copyfile(BUILD / "firmware.bin", ota)
 
     manifest = {
         "name": "Boîte à musique ESPuino",
         "version": version(),
         "new_install_prompt_erase": True,
         "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": IMAGE, "offset": 0}]}],
+        # Not part of ESP Web Tools: read by the box's own web interface ("Updates" tab)
+        "ota": {"path": OTA_IMAGE, "size": ota.stat().st_size, "platform": ENV},
     }
     (SITE / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     print(f"web-installer ready: {manifest['version']}, {target.stat().st_size // 1024} KiB")

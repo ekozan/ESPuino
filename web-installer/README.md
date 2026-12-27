@@ -16,6 +16,13 @@ cartes) et la carte SD sont conservées, sauf si « Effacer l'appareil » est co
 2. Le workflow `web-installer` compile et publie à chaque push sur `master` (ou à la main depuis
    l'onglet *Actions*, sur `master`).
 
+### Mise à jour par WiFi
+
+Le firmware connaît l'adresse du site (`FIRMWARE_UPDATE_URL` dans `src/settings-override.h`).
+L'onglet *Mises à jour* de l'interface de la boîte compare sa version à celle de `manifest.json` et
+installe `firmware-ota.bin` en un clic. C'est le navigateur qui télécharge : le téléphone ou
+l'ordinateur doit avoir accès à Internet.
+
 ### Ailleurs (nginx, cluster…)
 
 ```bash

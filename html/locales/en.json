@@ -688,6 +688,17 @@
 			"title": "Firmware-Update",
 			"button": "Upload firmware",
 			"desc": "Firmware can be updated right here.",
+			"downloadError": "The firmware could not be downloaded completely. Nothing was installed.",
+			"site": {
+				"title": "Update from the installer site",
+				"desc": "Installs the firmware published for this box over WiFi. Settings, cards and music are kept. Your phone or computer needs internet access.",
+				"available": "An update is available: {{available}} (installed: {{installed}}).",
+				"upToDate": "Up to date ({{installed}}).",
+				"update": "Update",
+				"reinstall": "Install again",
+				"fetchError": "The update site cannot be reached. Check the internet access of this phone or computer.",
+				"wrongPlatform": "The published firmware is not made for this board ({{platform}})."
+			},
 			"github": {
 				"title": "Load firmware from GitHub",
 				"desc": "Downloads a ready-built firmware directly from the ESPuino-Firmware repository and installs it – no manual download needed.",
