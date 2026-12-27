@@ -12,6 +12,9 @@
 #ifndef JINGLE_STARTUP
 	#define JINGLE_STARTUP ""
 #endif
+#ifndef JINGLE_CARD
+	#define JINGLE_CARD ""
+#endif
 #ifndef JINGLE_ERROR
 	#define JINGLE_ERROR ""
 #endif
@@ -29,6 +32,7 @@ struct SoundEventInfo {
 // clang-format off
 static constexpr SoundEventInfo soundEvents[] = {
 	{"startup", "sndStartup", JINGLE_STARTUP},
+	{"card", "sndCard", JINGLE_CARD},
 	{"error", "sndError", JINGLE_ERROR},
 	{"shutdown", "sndShutdown", JINGLE_SHUTDOWN},
 };
@@ -43,6 +47,10 @@ static std::atomic<uint32_t> Sound_PendingSinceMs {0};
 // Whether an event has a file at all. Kept here because Sound_Play() is called from tasks whose stack
 // is too small for a look into NVS.
 static std::atomic<bool> Sound_HasFile[soundEventCount];
+
+static constexpr uint32_t cardSoundMaxHoldMs = 700;
+static bool Sound_CardSoundStarted = false; // loop() task only
+static uint32_t Sound_CardSoundStartedMs = 0;
 
 static const SoundEventInfo &Sound_Info(SoundEvent event) {
 	return soundEvents[static_cast<size_t>(event)];
@@ -87,7 +95,13 @@ void Sound_Cyclic(void) {
 	// Never louder than the initial volume, even after listening loud. Right after boot the current volume
 	// is the boot volume, which has its own limit.
 	const uint8_t volume = AudioPlayer_GetCurrentVolume();
-	AudioPlayer_StartSound(file.c_str(), event == SoundEvent::Startup ? volume : std::min(volume, AudioPlayer_GetInitVolume()));
+	const bool started = AudioPlayer_StartSound(file.c_str(), event == SoundEvent::Startup ? volume : std::min(volume, AudioPlayer_GetInitVolume()));
+	Sound_CardSoundStarted = started && event == SoundEvent::CardAccepted;
+	Sound_CardSoundStartedMs = millis();
+}
+
+bool Sound_HoldsPlaylist(void) {
+	return Sound_CardSoundStarted && AudioPlayer_IsSoundPlaying() && (millis() - Sound_CardSoundStartedMs) < cardSoundMaxHoldMs;
 }
 
 String Sound_GetFileToPlay(SoundEvent event) {

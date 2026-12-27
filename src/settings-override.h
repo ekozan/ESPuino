@@ -170,6 +170,7 @@
 	// Jingles on the SD card (see jingles/ in the repo). Missing file = no sound.
 	// The shutdown jingle only plays on request (long press, web interface), never on timers.
 	#define JINGLE_STARTUP  "/jingles/demarrage.mp3"
+	#define JINGLE_CARD     "/jingles/carte.mp3" // short "card read" sound
 	#define JINGLE_SHUTDOWN "/jingles/extinction.mp3"
 
 	//#define CONTROLS_LOCKED_BY_DEFAULT			// If set the controls are locked at boot

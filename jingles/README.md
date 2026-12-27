@@ -5,6 +5,7 @@ Petits sons de boîte à musique, joués par la boîte elle-même.
 | Fichier | Quand | Son |
 | --- | --- | --- |
 | `demarrage.mp3` | à chaque démarrage | do-mi-sol-do montant, 1,3 s |
+| `carte.mp3` | carte acceptée, si rien ne joue (la musique de la carte démarre juste après) | blip de deux notes, 0,4 s |
 | `extinction.mp3` | extinction demandée (appui long sur Lecture, interface web) | sol-mi-do-sol descendant, 1,7 s |
 
 L'extinction par minuterie, inactivité ou batterie faible reste **silencieuse** : l'enfant dort peut-être.

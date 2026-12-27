@@ -7,6 +7,7 @@
 // (Sounds.cpp), and a Sound_Play() where it happens.
 enum class SoundEvent : uint8_t {
 	Startup,
+	CardAccepted, // the new playlist waits for it, see Sound_HoldsPlaylist()
 	Error, // unknown card, file missing, hub not reachable, ... (everything that blinks red)
 	Shutdown, // only when requested by the user, never on timers
 	Count
@@ -21,6 +22,10 @@ void Sound_Play(SoundEvent event);
 
 // Starts a requested sound. loop() task only.
 void Sound_Cyclic(void);
+
+// True while the "card read" sound plays (at most 0.7 s): the card's playlist lets it end instead of cutting
+// it. loop() task only.
+bool Sound_HoldsPlaylist(void);
 
 // File to play for an event right now, empty for none: no file set, sleep timer running or Bluetooth mode.
 String Sound_GetFileToPlay(SoundEvent event);

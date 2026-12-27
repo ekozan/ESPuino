@@ -12,6 +12,7 @@
 #include "Queues.h"
 #include "Rfid.h"
 #include "RfidConfig.h"
+#include "Sounds.h"
 #include "System.h"
 #include "Web.h"
 
@@ -121,6 +122,7 @@ void Rfid_PreferenceLookupHandler(void) {
 				// Only here, past the dontAcceptRfidTwice dedup: a tag that was refused as a duplicate
 				// did not do anything, so it must not be acknowledged as if it had.
 				Led_IndicateRfidTagAccepted();
+				Sound_Play(SoundEvent::CardAccepted);
 
 	#ifdef MQTT_ENABLE
 				publishMqtt(topicRfid, gCurrentRfidTagId, false);

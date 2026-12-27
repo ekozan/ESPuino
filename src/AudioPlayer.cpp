@@ -873,6 +873,10 @@ static void AudioPlayer_EndSound(void) {
 	}
 }
 
+bool AudioPlayer_IsSoundPlaying(void) {
+	return AudioPlayer_JingleActive;
+}
+
 bool AudioPlayer_IsIdleForSound(void) {
 	if (audio == nullptr || audio->isRunning()) {
 		return false;
@@ -1060,7 +1064,8 @@ void AudioPlayer_Loop() {
 		xQueueReceive(AudioPlayer_TrackCommandQueue, &trackCommand, 0);
 	}
 
-	if (newPlayListAvailable || gPlayProperties.trackFinished || trackCommand != NO_ACTION) {
+	const bool holdPlaylist = newPlayListAvailable && Sound_HoldsPlaylist();
+	if (!holdPlaylist && (newPlayListAvailable || gPlayProperties.trackFinished || trackCommand != NO_ACTION)) {
 		if (newPlayListAvailable) {
 			newPlayListAvailable = false;
 			// A freshly tapped card supersedes a running announcement: there is no longer anything to
