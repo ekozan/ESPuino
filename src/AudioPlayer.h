@@ -13,7 +13,7 @@
 	#define PAUSE_WHEN_RFID_REMOVED_DEFAULT false
 #endif
 
-#define AUDIOPLAYER_VOLUME_MAX	21u
+#define AUDIOPLAYER_VOLUME_MAX 21u
 
 // Upper bound for the volume ESPuino starts with after power-on, whatever the web interface says
 // (initial volume, or "remember last volume"). Default: no bound.
