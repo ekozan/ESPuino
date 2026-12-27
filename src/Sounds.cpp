@@ -15,6 +15,9 @@
 #ifndef JINGLE_ERROR
 	#define JINGLE_ERROR ""
 #endif
+#ifndef JINGLE_DOWNLOAD
+	#define JINGLE_DOWNLOAD ""
+#endif
 #ifndef JINGLE_SHUTDOWN
 	#define JINGLE_SHUTDOWN ""
 #endif
@@ -30,6 +33,7 @@ struct SoundEventInfo {
 static constexpr SoundEventInfo soundEvents[] = {
 	{"startup", "sndStartup", JINGLE_STARTUP},
 	{"error", "sndError", JINGLE_ERROR},
+	{"download", "sndDownload", JINGLE_DOWNLOAD},
 	{"shutdown", "sndShutdown", JINGLE_SHUTDOWN},
 };
 // clang-format on

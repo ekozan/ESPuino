@@ -6,6 +6,7 @@ Petits sons de boîte à musique, joués par la boîte elle-même.
 | --- | --- | --- |
 | `demarrage.mp3` | à chaque démarrage | do-mi-sol-do montant, 1,3 s |
 | `extinction.mp3` | extinction demandée (appui long sur Lecture, interface web) | sol-mi-do-sol descendant, 1,7 s |
+| `telechargement.mp3` | début d'un téléchargement MediaHub, et chaque carte posée tant qu'il n'est pas fini | ding-dong ×2 doux, 1,4 s |
 
 L'extinction par minuterie, inactivité ou batterie faible reste **silencieuse** : l'enfant dort peut-être.
 

@@ -8,6 +8,7 @@
 enum class SoundEvent : uint8_t {
 	Startup,
 	Error, // unknown card, file missing, hub not reachable, ... (everything that blinks red)
+	Downloading, // MediaHub download starts, or a card is applied while it runs
 	Shutdown, // only when requested by the user, never on timers
 	Count
 };
