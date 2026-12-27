@@ -249,6 +249,8 @@
 			"delete": "Supprimer",
 			"rename": "Renommer",
 			"download": "Télécharger",
+			"useAsSound": "Utiliser comme son",
+			"useAsSoundDone": "Son choisi. Pense à enregistrer.",
 			"useAsBatteryWarning": "Définir comme alerte batterie",
 			"useAsBatteryWarningDone": "Défini comme alerte batterie"
 		},
@@ -646,6 +648,19 @@
 			"recDepth": "Profondeur de récursion maximale lors de la génération de playlists récursives",
 			"sortModeExp": "Définit comment les fichiers et playlists sont triés : tri alphabétique standard (par ex. '10' avant '2') ou tri naturel, qui ordonne correctement les nombres dans les noms (par ex. '2' avant '10'), avec ou sans distinction majuscules/minuscules.",
 			"recDepthExp": "Profondeur maximale de répertoire explorée lors de la génération de playlists récursives à partir de sous-dossiers."
+		},
+		"sounds": {
+			"title": "Sons",
+			"desc": "Son joué par la boîte pour chaque événement, jamais par-dessus une histoire ni quand la minuterie de sommeil est active. Case vide : pas de son. Pour choisir un fichier, clic droit dans l'explorateur de fichiers, « Utiliser comme son ».",
+			"none": "aucun son",
+			"pathHint": "Chemin sur la carte SD, à partir de /",
+			"event": {
+				"startup": "Démarrage",
+				"card": "Carte acceptée",
+				"error": "Erreur (carte inconnue, fichier absent…)",
+				"download": "Téléchargement MediaHub en cours",
+				"shutdown": "Extinction demandée"
+			}
 		},
 		"tabs": {
 			"playback": "Lecture",

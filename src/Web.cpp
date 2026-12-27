@@ -25,6 +25,7 @@
 #include "RfidPn5180.h"
 #include "RotaryEncoder.h"
 #include "SdCard.h"
+#include "Sounds.h"
 #include "System.h"
 #include "Wlan.h"
 #include "freertos/ringbuf.h"
@@ -1037,6 +1038,18 @@ WebsocketCodeType JSONToSettings(JsonObject doc) {
 			return WebsocketCodeType::Error;
 		}
 	}
+	if (doc["sounds"].is<JsonObject>()) {
+		// file per sound event, "" = no sound
+		const JsonObject soundsObj = doc["sounds"];
+		for (uint8_t i = 0; i < static_cast<uint8_t>(SoundEvent::Count); i++) {
+			const SoundEvent event = static_cast<SoundEvent>(i);
+			const JsonVariant file = soundsObj[Sound_GetKey(event)];
+			if (file.is<const char *>() && !Sound_SetFile(event, file.as<const char *>())) {
+				Log_Printf(LOGLEVEL_ERROR, webSaveSettingsError, "sounds");
+				return WebsocketCodeType::Error;
+			}
+		}
+	}
 	if (doc["mediahub"].is<JsonObject>()) {
 		MediaHub_SetAskUnknownEnabled(doc["mediahub"]["askUnknown"].as<bool>());
 		MediaHub_SetShowDirEnabled(doc["mediahub"]["showDir"].as<bool>());
@@ -1430,6 +1443,14 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		playlistObj["sortMode"] = EnumUtils::underlying_value(AudioPlayer_GetPlaylistSortMode());
 		playlistObj["recDepth"] = SdCard_GetMaxRecursionDepth();
 	}
+	// sound events
+	if ((section == "") || (section == "sounds")) {
+		JsonObject soundsObj = obj["sounds"].to<JsonObject>();
+		for (uint8_t i = 0; i < static_cast<uint8_t>(SoundEvent::Count); i++) {
+			const SoundEvent event = static_cast<SoundEvent>(i);
+			soundsObj[Sound_GetKey(event)] = Sound_GetFile(event);
+		}
+	}
 #ifdef BATTERY_MEASURE_ENABLE
 	if ((section == "") || (section == "battery")) {
 		// battery settings
@@ -1452,6 +1473,11 @@ static void settingsToJSON(JsonObject obj, const String section) {
 	if (section == "defaults") {
 		// default factory settings NOTE: maintain the settings section structure as above to make it easier for clients to use
 		JsonObject defaultsObj = obj["defaults"].to<JsonObject>();
+		JsonObject defaultSoundsObj = defaultsObj["sounds"].to<JsonObject>();
+		for (uint8_t i = 0; i < static_cast<uint8_t>(SoundEvent::Count); i++) {
+			const SoundEvent event = static_cast<SoundEvent>(i);
+			defaultSoundsObj[Sound_GetKey(event)] = Sound_GetDefaultFile(event);
+		}
 		JsonObject genSettings = defaultsObj["general"].to<JsonObject>();
 		genSettings["initVolume"].set(AUDIOPLAYER_VOLUME_INIT);
 		genSettings["minVolume"].set(AUDIOPLAYER_VOLUME_MIN);
