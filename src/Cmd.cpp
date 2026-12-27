@@ -7,6 +7,7 @@
 #include "Battery.h"
 #include "Bluetooth.h"
 #include "Ftp.h"
+#include "Improv.h"
 #include "Led.h"
 #include "Log.h"
 #include "Mqtt.h"
@@ -198,6 +199,11 @@ void Cmd_Action(const uint16_t mod) {
 			break;
 		}
 
+		case CMD_IMPROV_BLE: {
+			Improv_StartBle(true);
+			break;
+		}
+
 		case CMD_TOGGLE_WIFI_STATUS: {
 			System_SetOperationMode(OPMODE_NORMAL); // escape from BT-mode, WiFi cannot coexist with BT and can cause a crash
 			Wlan_ToggleEnable();
@@ -286,6 +292,7 @@ void Cmd_Action(const uint16_t mod) {
 		}
 
 		case CMD_PLAYPAUSE: {
+			Improv_Authorize(); // physical confirmation for the Bluetooth WiFi setup, if it is waiting
 			if ((OPMODE_NORMAL == System_GetOperationMode()) || (OPMODE_BLUETOOTH_SOURCE == System_GetOperationMode())) {
 				AudioPlayer_SetTrackControl(PAUSEPLAY);
 			} else {

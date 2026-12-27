@@ -5,12 +5,12 @@ import json
 default_file = "sdkconfig.defaults"
 build_file = ".pio/lastBuild.json"
 
-# Get last modified timestamp of default file
-default_path = Path(default_file)
-if default_path.is_file():
-    default_time = default_path.stat().st_mtime
-else:
-    default_time = 0
+# Get last modified timestamp of the default files (sdkconfig.defaults and the
+# per-target sdkconfig.defaults.<target>, e.g. sdkconfig.defaults.esp32s3)
+default_time = max(
+    [p.stat().st_mtime for p in Path(".").glob(default_file + "*") if p.is_file()],
+    default=0,
+)
 
 # Check if default file has been modified since last build
 build_path = Path(build_file)
@@ -25,7 +25,7 @@ else:
 if default_time > last_timestamp:
     # Delete all sdkconfig files except for sdkconfig.default
     for file_path in Path(".").glob("sdkconfig.*"):
-        if file_path.name != default_file:
+        if not file_path.name.startswith(default_file):
             file_path.unlink()
 
     # Write last known timestamp to lastBuild.json

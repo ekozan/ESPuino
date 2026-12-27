@@ -127,7 +127,7 @@
 	#define BUTTON_5_ROTARY_CCW  CMD_NOTHING
 
 	#define BUTTON_MULTI_01   CMD_NOTHING   //CMD_TOGGLE_WIFI_STATUS (disabled now to prevent children from unwanted WiFi-disable)
-	#define BUTTON_MULTI_02   CMD_NOTHING
+	#define BUTTON_MULTI_02   CMD_IMPROV_BLE        // Next + Play together: Bluetooth WiFi setup (Improv) for 5 minutes
 	#define BUTTON_MULTI_03   CMD_NOTHING
 	#define BUTTON_MULTI_04   CMD_NOTHING
 	#define BUTTON_MULTI_05   CMD_NOTHING
