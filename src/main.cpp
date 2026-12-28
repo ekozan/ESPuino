@@ -14,6 +14,7 @@
 #include "HallEffectSensor.h"
 #include "Improv.h"
 #include "IrReceiver.h"
+#include "Jingles.h"
 #include "Led.h"
 #include "Log.h"
 #include "MemX.h"
@@ -161,6 +162,9 @@ void setup() {
 
 	// Needs power first
 	SdCard_Init();
+
+	// Built-in jingles that are missing from the card (first boot, new card, new sounds)
+	Jingles_InstallToSd();
 
 	// Plays while WiFi & co. start up; a card applied meanwhile simply cuts it
 	AudioPlayer_PlayStartupJingle();
