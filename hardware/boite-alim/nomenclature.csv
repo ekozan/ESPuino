@@ -1,0 +1,16 @@
+Repères,Qté,Valeur,Empreinte,Rôle
+C1,1,22uF,CP_Radial_D5.0mm_P2.00mm,"maintien EN ~2 s, 16 V"
+C2,1,470uF,CP_Radial_D8.0mm_P3.50mm,"réservoir ampli, 10 V"
+C3,1,100nF,C_Disc_D5.0mm_W2.5mm_P5.00mm,filtrage ADC
+D3 D4,2,1N5817,D_DO-41_SOD81_P10.16mm_Horizontal,bouton Lecture -> grille Q1 ; lecture du bouton par le GPIO18
+J1,1,BAT+/VSYS/GND,TerminalBlock_bornier-3_P5.08mm,"entrée : batterie (après BMS), VSYS (sortie diodes OU), masse"
+J2,1,EN/3V3/GND,TerminalBlock_bornier-3_P5.08mm,"module TPS63020 : EN (sortie), VOUT 3,3 V (entrée, pour l'ampli), masse"
+J3,1,AMP+/GND,TerminalBlock_bornier-2_P5.08mm,sortie : alimentation PAM8403
+J4,1,BTN_PLAY,PinHeader_1x02_P2.54mm_Vertical,bouton Lecture (jaune)
+J5,1,ESP32,PinHeader_1x05_P2.54mm_Vertical,"vers l'ESP : GPIO48, GPIO17, GPIO18, GPIO1, GND"
+JP1,1,FORCE,PinHeader_1x02_P2.54mm_Vertical,cavalier : allumage forcé (flash USB)
+Q1 Q3,2,AO3401,SOT-23,"P-MOSFET, alimente l'EN du TPS63020 ; P-MOSFET, alimentation PAM8403 depuis le 3,3 V"
+Q2 Q4,2,2N7002,SOT-23,"N-MOSFET, maintien par le GPIO48 ; N-MOSFET, commande par le GPIO17"
+R1 R4 R2 R5 R7 R8 R9,7,100k,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,rappel grille Q1 ; rappel grille Q2 (boîte éteinte = bloqué) ; décharge EN ; rappel grille Q3 ; rappel grille Q4 ; pont diviseur (rdiv1) ; pont diviseur (rdiv2)
+R3 R6,2,1k,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,série grille Q2 ; série grille Q4
+H1-H4,4,M3,MountingHole_3.2mm_M3,trous de fixation
