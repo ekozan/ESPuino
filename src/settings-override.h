@@ -126,7 +126,7 @@
 	#define BUTTON_5_ROTARY_CW   CMD_NOTHING
 	#define BUTTON_5_ROTARY_CCW  CMD_NOTHING
 
-	#define BUTTON_MULTI_01   CMD_NOTHING   //CMD_TOGGLE_WIFI_STATUS (disabled now to prevent children from unwanted WiFi-disable)
+	#define BUTTON_MULTI_01   CMD_MEDIAHUB_CANCEL   // Next + Previous together: cancel a running MediaHub download
 	#define BUTTON_MULTI_02   CMD_NOTHING
 	#define BUTTON_MULTI_03   CMD_NOTHING
 	#define BUTTON_MULTI_04   CMD_NOTHING
