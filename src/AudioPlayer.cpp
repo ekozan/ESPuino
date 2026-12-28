@@ -138,7 +138,7 @@ static String AudioPlayer_StationLogoUrl;
 #ifdef HEADPHONE_ADJUST_ENABLE
 static bool AudioPlayer_HeadphoneLastDetectionState;
 static uint32_t AudioPlayer_HeadphoneLastDetectionTimestamp = 0u;
-static uint8_t AudioPlayer_MaxVolumeHeadphone = 11u; // Maximum volume that can be adjusted in headphone-mode (default; can be changed later via GUI)
+static uint8_t AudioPlayer_MaxVolumeHeadphone = HEADPHONE_MAX_VOLUME_DEFAULT; // Maximum volume that can be adjusted in headphone-mode (default; can be changed later via GUI)
 #endif
 
 static bool AudioPlayer_IsHeadphoneModeActive() {
@@ -534,8 +534,8 @@ void AudioPlayer_Init(void) {
 		AudioPlayer_MaxVolumeHeadphone = nvsAudioPlayer_MaxVolumeHeadphone;
 		Log_Printf(LOGLEVEL_INFO, restoredMaxLoudnessForHeadphoneFromNvs, nvsAudioPlayer_MaxVolumeHeadphone);
 	} else {
-		// Set max volume to max per default. Can be adjusted later via webinterface.
-		gPrefsSettings.putUInt("maxVolumeHp", 21);
+		// Default limit (HEADPHONE_MAX_VOLUME_DEFAULT). Can be adjusted later via webinterface.
+		gPrefsSettings.putUInt("maxVolumeHp", HEADPHONE_MAX_VOLUME_DEFAULT);
 		Log_Println(wroteMaxLoudnessForHeadphoneToNvs, LOGLEVEL_ERROR);
 	}
 #endif

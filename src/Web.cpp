@@ -1272,7 +1272,7 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		generalObj["initVolume"].set(gPrefsSettings.getUInt("initVolume", 3));
 		generalObj["minVolume"].set(gPrefsSettings.getUInt("minVolume", AUDIOPLAYER_VOLUME_MIN));
 		generalObj["maxVolumeSp"].set(gPrefsSettings.getUInt("maxVolumeSp", 21));
-		generalObj["maxVolumeHp"].set(gPrefsSettings.getUInt("maxVolumeHp", 21));
+		generalObj["maxVolumeHp"].set(gPrefsSettings.getUInt("maxVolumeHp", HEADPHONE_MAX_VOLUME_DEFAULT));
 		generalObj["sleepInactivity"].set(gPrefsSettings.getUInt("mInactiviyT", 10));
 		generalObj["rotSeekStep"].set(gPrefsSettings.getUChar("rotSeekStep", SEEK_STEP_ROTARY_DEFAULT)); // seconds per detent when seeking via a rotary gesture
 		generalObj["jumpOffset"].set(gPrefsSettings.getUChar("jumpOffset", SEEK_STEP_BUTTON_DEFAULT)); // seconds to jump per button press when seeking
@@ -1456,7 +1456,7 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		genSettings["initVolume"].set(AUDIOPLAYER_VOLUME_INIT);
 		genSettings["minVolume"].set(AUDIOPLAYER_VOLUME_MIN);
 		genSettings["maxVolumeSp"].set(AUDIOPLAYER_VOLUME_MAX);
-		genSettings["maxVolumeHp"].set(18u); // gPrefsSettings.getUInt("maxVolumeHp", 0));
+		genSettings["maxVolumeHp"].set(HEADPHONE_MAX_VOLUME_DEFAULT);
 		genSettings["sleepInactivity"].set(10u); // System_MaxInactivityTime
 		genSettings["playMono"].set(false); // PLAY_MONO_SPEAKER
 		genSettings["savePosShutdown"].set(false); // SAVE_PLAYPOS_BEFORE_SHUTDOWN

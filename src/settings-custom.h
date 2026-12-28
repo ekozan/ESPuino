@@ -100,7 +100,7 @@
     // (optinal) Headphone-detection
     #ifdef HEADPHONE_ADJUST_ENABLE
         //#define DETECT_HP_ON_HIGH                       // Per default headphones are supposed to be connected if HT_DETECT is LOW. DETECT_HP_ON_HIGH will change this behaviour to HIGH.
-        #define HP_DETECT                   22          // GPIO that detects, if there's a plug in the headphone jack or not
+        #define HP_DETECT                   2           // 4-pole jack: R2 lug to AGND, S lug to GPIO2 (1k in series). A stereo plug shorts R2-S = LOW = plugged in
     #endif
 
 	// (optional) Monitoring of battery-voltage via ADC

@@ -37,7 +37,7 @@
 	//#define FTP_ENABLE                      // Enables FTP-server; DON'T FORGET TO ACTIVATE AFTER BOOT BY PRESSING PAUSE + NEXT-BUTTONS (IN PARALLEL)!
 	//#define NEOPIXEL_ENABLE                 // Don't forget configuration of NUM_LEDS if enabled
 	#define LANGUAGE FR                     // DE = deutsch; EN = english: FR = french
-	//#define HEADPHONE_ADJUST_ENABLE         // Used to adjust (lower) volume for optional headphone-pcb (refer maxVolumeSpeaker / maxVolumeHeadphone) and to enable stereo (headphones are always stereo, even if mono-playback is enabled via GUI)
+	#define HEADPHONE_ADJUST_ENABLE         // Used to adjust (lower) volume for optional headphone-pcb (refer maxVolumeSpeaker / maxVolumeHeadphone) and to enable stereo (headphones are always stereo, even if mono-playback is enabled via GUI)
 	#define SHUTDOWN_IF_SD_BOOT_FAILS       // Will put ESP to deepsleep if boot fails due to SD. Really recommend this if there's in battery-mode no other way to restart ESP! Interval adjustable via deepsleepTimeAfterBootFails.
 	#define MEASURE_BATTERY_VOLTAGE         // Enables battery-measurement via GPIO (ADC) and voltage-divider
 	#define USEROTARY_ENABLE                  // If rotary-encoder is used (don't forget to review WAKEUP_BUTTON if you disable this feature!)
@@ -166,6 +166,10 @@
 	// Cap on the boot volume (0-21 scale), whatever the initial volume and
 	// "use last volume after reboot" settings in the web interface
 	#define BOOT_VOLUME_MAX 5
+
+	// Headphone volume limit (0-21) until another one is saved in the web interface.
+	// The speaker amp (PAM8403) is muted while headphones are plugged in.
+	#define HEADPHONE_MAX_VOLUME_DEFAULT 8
 
 	// Jingles on the SD card (see jingles/ in the repo). Missing file = no sound.
 	// The shutdown jingle only plays on request (long press, web interface), never on timers.
