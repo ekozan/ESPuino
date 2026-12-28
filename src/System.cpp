@@ -15,6 +15,7 @@
 #include "Power.h"
 #include "Rfid.h"
 #include "SdCard.h"
+#include "Sounds.h"
 #include "Web.h"
 #include "Wlan.h"
 #include "driver/rtc_io.h"
@@ -200,6 +201,7 @@ bool System_AreControlsLocked(void) {
 
 void System_IndicateError(void) {
 	Led_Indicate(LedIndicatorType::Error);
+	Sound_Play(SoundEvent::Error);
 }
 
 void System_IndicateOk(void) {

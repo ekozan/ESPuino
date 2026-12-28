@@ -136,11 +136,17 @@ void AudioPlayer_SetupVolumeAndAmps(void);
 // interruption is invisible. Returns false (and changes nothing) when there is nothing to interrupt,
 // the file is missing, or it cannot be opened. Call from the main loop task, like AudioPlayer_Cyclic().
 bool AudioPlayer_PlayAnnouncement(const char *path);
-// Optional jingles, enabled by defining JINGLE_STARTUP / JINGLE_SHUTDOWN (paths on the SD card).
-// A missing file is skipped silently. Startup plays at the boot volume, shutdown at most at the
-// initial volume.
-// Startup: returns immediately; the jingle is cut by the first card or playlist.
-// Shutdown: blocks until the jingle has ended (at most a few seconds), then returns.
+// Used by Sounds.cpp. A sound may start when nothing is playing or paused, loop() task only. It ends by
+// itself or is cut by the next playlist; the volume then goes back to what it was.
+bool AudioPlayer_IsIdleForSound(void);
+bool AudioPlayer_StartSound(const char *path, const uint8_t volume);
+// Where loop() does not run (setup, shutdown): the audio library only reads the file while it is fed. Returns
+// when the sound has ended or after maxMs. A short sound fits into the read buffer: once it is in there, it
+// plays on by itself.
+void AudioPlayer_FeedSound(const uint32_t maxMs);
+// Startup and shutdown sounds, see SoundEvent.
+// Startup: returns immediately; the sound is cut by the first card or playlist.
+// Shutdown: blocks until the sound has ended (at most a few seconds), then returns.
 void AudioPlayer_PlayStartupJingle(void);
 void AudioPlayer_PlayShutdownJingle(void);
 bool Audio_Detect_Mode_HP(bool _state);
