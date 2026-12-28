@@ -26,6 +26,14 @@
 // started, so an audiobook that turns out a touch too quiet can still be nudged up one step.
 #define AUDIOPLAYER_NIGHT_VOLUME_HEADROOM 1u
 
+// Speaker-only attenuation in dB until one is saved in the web interface (0 = none). Squeezes the whole
+// volume range into -60 dB ... -N dB, so every step stays usable when the amplifier clips far below
+// full scale. Not applied while headphones are connected.
+#ifndef SPEAKER_ATTENUATION_DB_DEFAULT
+	#define SPEAKER_ATTENUATION_DB_DEFAULT 0
+#endif
+#define SPEAKER_ATTENUATION_DB_MAX 40
+
 enum class playlistSortMode : uint8_t {
 	STRCMP = 1,
 	STRNATCMP = 2,
@@ -125,6 +133,7 @@ void AudioPlayer_ApplyMaxVolumes(uint8_t speaker, uint8_t headphone);
 void AudioPlayer_ApplyNightVolumeCap(bool enabled);
 void AudioPlayer_SetNightVolumeLimitEnabled(bool enabled);
 void AudioPlayer_SetVolumeCurve(uint8_t curve);
+void AudioPlayer_SetSpeakerAttenuation(uint8_t db);
 uint8_t AudioPlayer_GetMinVolume(void);
 void AudioPlayer_SetMinVolume(uint8_t value);
 uint8_t AudioPlayer_GetInitVolume(void);

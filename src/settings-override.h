@@ -163,6 +163,10 @@
 	// (can still be changed in the web interface)
 	#define PAUSE_WHEN_RFID_REMOVED_DEFAULT true
 
+	// Speaker-only attenuation in dB (0-40) until another value is saved in the web interface: the PAM8403
+	// clips around step 8 of 21 without it. Not applied with headphones.
+	#define SPEAKER_ATTENUATION_DB_DEFAULT 21
+
 	// Cap on the boot volume (0-21 scale), whatever the initial volume and
 	// "use last volume after reboot" settings in the web interface
 	#define BOOT_VOLUME_MAX 5
