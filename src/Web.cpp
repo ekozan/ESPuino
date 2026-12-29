@@ -388,6 +388,8 @@ void Web_Cyclic(void) {
 		// cleanup closed/deserted websocket clients once per second
 		lastCleanupClientsTimestamp = millis();
 		ws.cleanupClients();
+		// Every open page of the web UI holds a websocket: no modem sleep while one is there
+		Wlan_SetWebUiActive(ws.count() > 0);
 	}
 }
 
