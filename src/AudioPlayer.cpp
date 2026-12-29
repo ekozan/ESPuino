@@ -1003,9 +1003,14 @@ void AudioPlayer_PlayShutdownJingle(void) {
 	}
 	constexpr uint32_t jingleTimeoutMs = 5000; // backstop: never delay the shutdown for long
 	const uint32_t start = millis();
-	vTaskDelay(portTICK_PERIOD_MS * 50u);
-	while (audio->isRunning() && (millis() - start) < jingleTimeoutMs) {
-		vTaskDelay(portTICK_PERIOD_MS * 20u);
+	// audio->loop() normally runs from AudioPlayer_Loop() in this very loop() task, which is blocked here:
+	// drive the decoder ourselves, or the jingle never gets past its first buffer and stays silent.
+	while ((millis() - start) < jingleTimeoutMs) {
+		audio->loop();
+		if (!audio->isRunning() && (millis() - start) > 50u) {
+			break;
+		}
+		vTaskDelay(1);
 	}
 	vTaskDelay(portTICK_PERIOD_MS * 150u); // let the I2S buffers drain before the amp is switched off
 	audio->stopSong();
