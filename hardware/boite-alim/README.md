@@ -22,7 +22,7 @@ Schéma : [schema.pdf](schema.pdf). Nomenclature : [nomenclature.csv](nomenclatu
 | J2 (bornier 3) | EN, 3V3, GND | module TPS63020 : EN (couper sa liaison EN↔VIN si elle existe), VOUT 3,3 V, masse. PS du module à la masse, PG non branché |
 | J3 (bornier 2) | AMP+, GND | entrée + / − du PAM8403 |
 | J4 (2 broches) | PLAY, GND | bouton jaune (l'autre côté du bouton n'est plus relié à l'ESP) |
-| J5 (5 broches) | 48, 17, 18, 1, GND | GPIO48, GPIO17, GPIO18, GPIO1 et masse de l'ESP32-S3 |
+| J5 (5 broches) | 48, 17, 14, 1, GND | GPIO48, GPIO17, GPIO14, GPIO1 et masse de l'ESP32-S3 |
 | JP1 (2 broches) | FORCE | cavalier : boîte allumée en permanence (flash USB, débogage) |
 
 ## Composants

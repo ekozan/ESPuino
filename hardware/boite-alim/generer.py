@@ -40,7 +40,7 @@ PARTS = {
     "R3": ("Device", "R", "1k", FP_R, 50.8, 81.28, {"1": "PWR_HOLD", "2": "Q2_G"}, "série grille Q2"),
     "R4": ("Device", "R", "100k", FP_R, 60.96, 88.9, {"1": "Q2_G", "2": "GND"}, "rappel grille Q2 (boîte éteinte = bloqué)"),
     "D3": ("Device", "D_Schottky", "1N5817", FP_D, 81.28, 104.14, {"1": "BTN", "2": "Q1_G"}, "bouton Lecture -> grille Q1"),
-    "D4": ("Device", "D_Schottky", "1N5817", FP_D, 50.8, 104.14, {"1": "BTN", "2": "PLAY"}, "lecture du bouton par le GPIO18"),
+    "D4": ("Device", "D_Schottky", "1N5817", FP_D, 50.8, 104.14, {"1": "BTN", "2": "PLAY"}, "lecture du bouton par le GPIO14"),
     "R2": ("Device", "R", "100k", FP_R, 116.84, 76.2, {"1": "EN", "2": "GND"}, "décharge EN"),
     "C1": ("Device", "C_Polarized", "22uF", "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm", 127.0, 76.2, {"1": "EN", "2": "GND"}, "maintien EN ~2 s, 16 V"),
     "JP1": ("Jumper", "Jumper_2_Open", "FORCE", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", 116.84, 40.64, {"1": "VSYS", "2": "EN"}, "cavalier : allumage forcé (flash USB)"),
@@ -60,14 +60,14 @@ PARTS = {
     "J2": ("Connector", "Screw_Terminal_01x03", "EN/3V3/GND", "TerminalBlock:TerminalBlock_bornier-3_P5.08mm", 63.5, 157.48, {"1": "EN", "2": "3V3", "3": "GND"}, "module TPS63020 : EN (sortie), VOUT 3,3 V (entrée, pour l'ampli), masse"),
     "J3": ("Connector", "Screw_Terminal_01x02", "AMP+/GND", "TerminalBlock:TerminalBlock_bornier-2_P5.08mm", 104.14, 134.62, {"1": "AMP_VCC", "2": "GND"}, "sortie : alimentation PAM8403"),
     "J4": ("Connector_Generic", "Conn_01x02", "BTN_PLAY", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", 104.14, 157.48, {"1": "BTN", "2": "GND"}, "bouton Lecture (jaune)"),
-    "J5": ("Connector_Generic", "Conn_01x05", "ESP32", "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical", 139.7, 144.78, {"1": "PWR_HOLD", "2": "PA_EN", "3": "PLAY", "4": "VBAT_ADC", "5": "GND"}, "vers l'ESP : GPIO48, GPIO17, GPIO18, GPIO1, GND"),
+    "J5": ("Connector_Generic", "Conn_01x05", "ESP32", "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical", 139.7, 144.78, {"1": "PWR_HOLD", "2": "PA_EN", "3": "PLAY", "4": "VBAT_ADC", "5": "GND"}, "vers l'ESP : GPIO48, GPIO17, GPIO14, GPIO1, GND"),
 }
 HOLES = ["H1", "H2", "H3", "H4"]  # board only (no symbol)
 
 TEXTS = [
     (40.64, 30.48, "MAINTIEN D'ALIMENTATION (TPS63020 EN)", 2.0),
     (40.64, 116.84, "Lecture -> D3 tire la grille de Q1 : EN monte. L'ESP maintient par GPIO48 (Q2).\n"
-     "Relâché trop tôt : C1 + R2 gardent EN ~2 s. D4 laisse l'ESP lire le bouton (GPIO18, pull-up interne).\n"
+     "Relâché trop tôt : C1 + R2 gardent EN ~2 s. D4 laisse l'ESP lire le bouton (GPIO14, pull-up interne).\n"
      "FORCE (JP1) : à poser pour flasher par USB sans appuyer sur Lecture.", 1.27),
     (165.1, 30.48, "COUPURE AMPLI (PAM8403)", 2.0),
     (165.1, 104.14, "GPIO17 haut = ampli alimenté par le 3,3 V du TPS63020 (même puissance sur batterie et sur USB).\nCoupé en veille et prise casque branchée.", 1.27),
@@ -190,7 +190,7 @@ def build_schematic():
   (title_block
     (title "Boîte ESPuino : alimentation et ampli")
     (rev "1")
-    (comment 1 "ESP32-S3 : GPIO48 = PWR_HOLD, GPIO17 = PA_EN, GPIO18 = Lecture, GPIO1 = VBAT")
+    (comment 1 "ESP32-S3 : GPIO48 = PWR_HOLD, GPIO17 = PA_EN, GPIO14 = Lecture, GPIO1 = VBAT")
     (comment 2 "TPS63020, PAM8403, PCM5102 et diodes OU restent en modules, câblés comme avant")
   )
   (lib_symbols
@@ -228,7 +228,7 @@ SILK = [
     (109.2, 112.0, "BAT+", "L"), (109.2, 117.08, "VSYS", "L"), (109.2, 122.16, "GND", "L"),
     (109.2, 133.0, "EN", "L"), (109.2, 138.08, "3V3", "L"), (109.2, 143.16, "GND", "L"),
     (171.0, 119.2, "AMP+", "C"), (171.0, 133.9, "GND", "C"),
-    (118.0, 106.3, "48", "C"), (120.54, 106.3, "17", "C"), (123.08, 106.3, "18", "C"),
+    (118.0, 106.3, "48", "C"), (120.54, 106.3, "17", "C"), (123.08, 106.3, "14", "C"),
     (125.62, 106.3, "1", "C"), (128.16, 106.3, "G", "C"),
     (137.27, 106.3, "PLAY", "C"), (146.27, 106.3, "FORCE", "C"),
 ]
