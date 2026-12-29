@@ -1044,9 +1044,29 @@ bool Wlan_IsConnected(void) {
 // Enable/disable WiFi modem power-save. Power-save (WIFI_PS_MIN_MODEM, the Arduino default) saves power
 // when idle but inflates latency and cripples TCP throughput - so it is temporarily disabled during
 // bulk transfers (e.g. web-uploads, see System_PauseTasksDuringUpload()) and re-enabled afterwards.
-void Wlan_SetPowerSave(bool enabled) {
+// An open web UI also keeps it off: with modem sleep every request waits for the next beacon the
+// radio wakes up for, which makes the interface crawl. Both reasons are tracked separately so the end
+// of a download does not switch power-save back on under an open page.
+static bool Wlan_PowerSaveRequested = true;
+static bool Wlan_WebUiActive = false;
+
+static void Wlan_ApplyPowerSave(void) {
+	const bool enabled = Wlan_PowerSaveRequested && !Wlan_WebUiActive;
 	WiFi.setSleep(enabled);
 	Log_Printf(LOGLEVEL_DEBUG, "WiFi power-save %s", enabled ? "on" : "off");
+}
+
+void Wlan_SetPowerSave(bool enabled) {
+	Wlan_PowerSaveRequested = enabled;
+	Wlan_ApplyPowerSave();
+}
+
+void Wlan_SetWebUiActive(bool active) {
+	if (active == Wlan_WebUiActive) {
+		return;
+	}
+	Wlan_WebUiActive = active;
+	Wlan_ApplyPowerSave();
 }
 
 std::optional<std::vector<uint8_t>> WiFiSettings::serialize() const {
