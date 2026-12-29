@@ -514,11 +514,45 @@ void AudioPlayer_RequestJingle(const char *path) {
 	AudioPlayer_JingleRequestPath = path;
 }
 
+// Plays the "card read" beep right away, before the card's playlist is built. Called from the RFID
+// handler in the loop() task: that same task also drives the decoder, and a recursive folder scan
+// blocks it, so a beep merely requested would only sound once the scan is over. It is short (0.4 s),
+// so play it to the end here, driving the decoder ourselves.
 void AudioPlayer_PlayCardBeep(void) {
 #ifdef JINGLE_CARD
-	AudioPlayer_JingleRequestIsCardBeep = true;
-	AudioPlayer_JingleRequestMs = millis();
-	AudioPlayer_JingleRequestPath = JINGLE_CARD;
+	if (audio == nullptr || System_GetOperationMode() != OPMODE_NORMAL) {
+		return;
+	}
+	// Save the audiobook position first, exactly as AudioPlayer_SetPlaylist() would: the decoder is
+	// reused for the beep. pausePlay is then set, so SetPlaylist() does not save a second time.
+	if (gPlayProperties.SavePlayPosRfidChange && !gPlayProperties.pausePlay && (gPlayProperties.playMode == AUDIOBOOK || gPlayProperties.playMode == AUDIOBOOK_LOOP || gPlayProperties.playMode == AUDIOBOOK_RECURSIVE)) {
+		AudioPlayer_SetTrackControlNow(PAUSEPLAY);
+		for (uint8_t i = 0; i < 20 && !gPlayProperties.pausePlay; i++) {
+			AudioPlayer_Loop();
+			vTaskDelay(portTICK_PERIOD_MS * 10u);
+		}
+	}
+	audio->stopSong();
+	if (gPlayProperties.playlist != nullptr) {
+		gPlayProperties.pausePlay = true; // the old track is gone: the new card takes over
+	}
+	if (!AudioPlayer_StartJingle(JINGLE_CARD, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()))) {
+		return;
+	}
+	constexpr uint32_t beepTimeoutMs = 800;
+	const uint32_t start = millis();
+	while ((millis() - start) < beepTimeoutMs) {
+		audio->loop();
+		if (!audio->isRunning() && (millis() - start) > 50u) {
+			break;
+		}
+		vTaskDelay(1);
+	}
+	audio->stopSong();
+	AudioPlayer_JingleActive = false;
+	// The beep's end-of-file must not count as the end of the old playlist's track: that would skip
+	// it to its next track while a MediaHub card is still fetching its manifest.
+	gPlayProperties.trackFinished = false;
 #endif
 }
 
