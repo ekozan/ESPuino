@@ -527,15 +527,24 @@ static void AudioPlayer_HandleJingleRequest(void) {
 	if (path == nullptr) {
 		return;
 	}
+	const bool isCardBeep = AudioPlayer_JingleRequestIsCardBeep.load();
 	// A paused track would be replaced by the jingle (same decoder): stay quiet then
 	const bool pausedTrack = gPlayProperties.pausePlay && gPlayProperties.playlist != nullptr;
-	if (audio != nullptr && !audio->isRunning() && !pausedTrack) {
+	// A new card's playlist is waiting to replace whatever is loaded: AudioPlayer_SetPlaylist() has
+	// already saved the old position, and the old track is about to be stopped anyway. Without this, a
+	// card swapped in while something plays (or is paused) never got its "card read" beep.
+	const bool replacing = isCardBeep && newPlayListAvailable;
+	if (audio != nullptr && ((!audio->isRunning() && !pausedTrack) || replacing)) {
 		AudioPlayer_JingleRequestPath = nullptr;
+		if (replacing) {
+			audio->stopSong();
+		}
 		// Never louder than the initial volume
 		const bool started = AudioPlayer_StartJingle(path, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()));
-		AudioPlayer_CardBeepPlaying = started && AudioPlayer_JingleRequestIsCardBeep.load();
+		AudioPlayer_CardBeepPlaying = started && isCardBeep;
 		AudioPlayer_CardBeepStartMs = millis();
-	} else if (millis() - AudioPlayer_JingleRequestMs.load() > 2000) {
+	} else if (millis() - AudioPlayer_JingleRequestMs.load() > (isCardBeep ? 15000u : 2000u)) {
+		// A card beep waits longer: a MediaHub card fetches its manifest before its playlist arrives.
 		AudioPlayer_JingleRequestPath = nullptr; // something is playing: stay quiet
 	}
 }
