@@ -13,6 +13,7 @@
 #include "Web.h"
 #include "esp_mac.h"
 #include "esp_sntp.h"
+#include "esp_wifi.h"
 #include "main.h"
 
 #include <DNSServer.h>
@@ -60,6 +61,18 @@ static uint32_t connectionFailedTimestamp = 0;
 // failure so the accesspoint page can show it to the user, even after the
 // reboot that sits between entering credentials and reading the result.
 static volatile uint8_t lastDisconnectReason = 0;
+
+// Network-assisted roaming (802.11k/v): a mesh AP may tell the box to move to a better node (BSS
+// transition request), and the supplicant then reassociates on its own. That shows up as a disconnect
+// with WIFI_REASON_ROAMING followed by a connect: the state machine must sit it out instead of tearing
+// the connection down and starting over.
+static volatile uint32_t Wlan_RoamingSinceMs = 0;
+static constexpr uint32_t roamingGraceMs = 8000;
+
+static bool Wlan_IsRoaming(void) {
+	const uint32_t since = Wlan_RoamingSinceMs;
+	return since != 0 && (millis() - since) < roamingGraceMs;
+}
 static String lastAttemptSsid;
 static constexpr const char *nvsFailSsidKey = "wifiFailSsid";
 static constexpr const char *nvsFailReasonKey = "wifiFailReason";
@@ -330,9 +343,21 @@ void Wlan_Init(void) {
 		if (reason == WIFI_REASON_ASSOC_LEAVE || reason == WIFI_REASON_AUTH_LEAVE) {
 			return;
 		}
+		if (reason == WIFI_REASON_ROAMING) {
+			Wlan_RoamingSinceMs = millis() | 1u; // never 0, which means "not roaming"
+			return;
+		}
 		lastDisconnectReason = reason;
 	},
 		WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+	WiFi.onEvent([](WiFiEvent_t event, arduino_event_info_t info) {
+		if (Wlan_RoamingSinceMs != 0) {
+			Wlan_RoamingSinceMs = 0;
+			const uint8_t *b = info.wifi_sta_connected.bssid;
+			Log_Printf(LOGLEVEL_NOTICE, "WiFi roaming: now on %02X:%02X:%02X:%02X:%02X:%02X (channel %u)", b[0], b[1], b[2], b[3], b[4], b[5], info.wifi_sta_connected.channel);
+		}
+	},
+		WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
 
 	wifiState = WIFI_STATE_INIT;
 	handleWifiStateInit();
@@ -356,7 +381,22 @@ void connectToKnownNetwork(const WiFiSettings &settings, const uint8_t *bssid = 
 
 	lastAttemptSsid = settings.ssid;
 	lastDisconnectReason = 0;
-	WiFi.begin(settings.ssid, settings.password, 0, bssid);
+	// Without a given BSSID, scan every channel and take the strongest AP of that SSID instead of the
+	// first one that answers (the default fast scan): with several nodes the first is often the far one.
+	WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+	WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+	if (!WiFi.begin(settings.ssid, settings.password, 0, bssid, false)) {
+		return;
+	}
+	// Advertise 802.11k (radio measurement) and 802.11v (BSS transition) so mesh APs can steer the box
+	// to a better node. Arduino's begin() leaves both off, so set them before connecting.
+	wifi_config_t conf;
+	if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK) {
+		conf.sta.rm_enabled = 1;
+		conf.sta.btm_enabled = 1;
+		esp_wifi_set_config(WIFI_IF_STA, &conf);
+	}
+	esp_wifi_connect();
 }
 
 void handleWifiStateInit() {
@@ -579,12 +619,11 @@ void handleWifiStateConnected() {
 	switch (WiFi.status()) {
 		case WL_CONNECTED:
 			break;
-		case WL_NO_SSID_AVAIL:
-			// is set if reconnect failed and network is not found
-			wifiState = WIFI_STATE_DISCONNECTED;
-			return;
-		case WL_DISCONNECTED:
-			// is set if reconnect failed for other reason
+		case WL_NO_SSID_AVAIL: // reconnect failed and network is not found
+		case WL_DISCONNECTED: // reconnect failed for another reason
+			if (Wlan_IsRoaming()) {
+				return; // moving to another AP of the same network: let the supplicant finish
+			}
 			wifiState = WIFI_STATE_DISCONNECTED;
 			return;
 		default:
