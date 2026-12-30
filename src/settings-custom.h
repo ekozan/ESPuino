@@ -63,7 +63,7 @@
     // Control-buttons (set to 99 to DISABLE; 0->39 for GPIO; 100->115 for port-expander)
     #define NEXT_BUTTON                     15          // Button 0: GPIO to detect next
     #define PREVIOUS_BUTTON                 16          // Button 1: GPIO to detect previous (Important: as of 19.11.2020 changed from 33 to 2; make sure to change in SD-MMC-mode)
-    #define PAUSEPLAY_BUTTON                18          // Button 2: GPIO to detect pause/play (via D4 1N5817, cathode on the button side)
+    #define PAUSEPLAY_BUTTON                14          // Button 2: GPIO to detect pause/play (via D4, cathode on the button side)
     #define ROTARYENCODER_BUTTON             9          // (set to 99 to disable; 0->39 for GPIO; 100->115 for port-expander)
     #define BUTTON_4                        99          // Button 4: unnamed optional button
     #define BUTTON_5                        99          // Button 5: unnamed optional button
@@ -78,7 +78,7 @@
 
     // I2C-configuration (necessary for RC522 [only via i2c - not spi!] or port-expander)
     #ifdef I2C_2_ENABLE
-        #define ext_IIC_CLK                 14          // i2c-SCL (clock); nothing connected. Not 18: that is the Play button
+        #define ext_IIC_CLK                 18          // i2c-SCL (clock); nothing connected. Not 14: that is the Play button
         #define ext_IIC_DATA                21          // i2c-SDA (data)
     #endif
 
