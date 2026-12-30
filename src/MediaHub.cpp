@@ -240,7 +240,8 @@ static String MediaHub_CommonDirectory(JsonArrayConst files) {
 // wins over the common prefix of files[].path. That prefix is only a guess:
 // for a folder holding a single subfolder it lands a level too deep, where
 // "random subfolder" finds nothing (forum #4779). Older hubs and hand-picked
-// selections send no playRoot, so the prefix stays the fallback.
+// selections send no playRoot, so the prefix stays the fallback - as it does
+// when playRoot does not contain every file (several folders selected).
 static String MediaHub_BuildItemToPlay(const String &mediaDir, uint32_t playMode, JsonArrayConst files, const char *playRoot) {
 	if (MediaHub_IsSingleFilePlayMode(playMode)) {
 		const char *singleFilePath = files[0]["path"] | "";
@@ -248,9 +249,25 @@ static String MediaHub_BuildItemToPlay(const String &mediaDir, uint32_t playMode
 	}
 	// Refuse anything that could climb out of the card's folder: this arrives
 	// over the network and is about to be concatenated onto mediaDir.
-	const String root = String(playRoot ? playRoot : "");
+	String root = String(playRoot ? playRoot : "");
+	while (root.endsWith("/")) {
+		root.remove(root.length() - 1);
+	}
 	if (root.length() > 0 && root.indexOf("..") < 0 && !root.startsWith("/")) {
-		return mediaDir + "/" + root;
+		// A playRoot that leaves files out is not the card's folder: with several folders selected,
+		// the hub names only the first one, and the box would play (and cache) just that one.
+		const String prefix = root + "/";
+		bool coversAll = true;
+		for (JsonVariantConst f : files) {
+			const char *path = f["path"] | "";
+			if (strlen(path) > 0 && !String(path).startsWith(prefix)) {
+				coversAll = false;
+				break;
+			}
+		}
+		if (coversAll) {
+			return mediaDir + "/" + root;
+		}
 	}
 	const String commonDir = MediaHub_CommonDirectory(files);
 	if (commonDir.length() == 0) {
