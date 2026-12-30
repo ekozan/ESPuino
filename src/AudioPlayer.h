@@ -145,6 +145,8 @@ bool AudioPlayer_StartSound(const char *path, const uint8_t volume);
 // when the sound has ended or after maxMs. A short sound fits into the read buffer: once it is in there, it
 // plays on by itself.
 void AudioPlayer_FeedSound(const uint32_t maxMs);
+// Plays the "card read" sound to its end before returning, stopping (and saving) what played. loop() task only.
+void AudioPlayer_PlayCardSoundNow(const char *path);
 // Startup and shutdown sounds, see SoundEvent.
 // Startup: returns immediately; the sound is cut by the first card or playlist.
 // Shutdown: blocks until the sound has ended (at most a few seconds), then returns.
