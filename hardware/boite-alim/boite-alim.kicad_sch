@@ -4,7 +4,7 @@
   (title_block
     (title "Boîte ESPuino : alimentation et ampli")
     (rev "1")
-    (comment 1 "ESP32-S3 : GPIO48 = PWR_HOLD, GPIO17 = PA_EN, GPIO18 = Lecture, GPIO1 = VBAT")
+    (comment 1 "ESP32-S3 : GPIO48 = PWR_HOLD, GPIO17 = PA_EN, GPIO14 = Lecture, GPIO1 = VBAT")
     (comment 2 "TPS63020, PAM8403, PCM5102 et diodes OU restent en modules, câblés comme avant")
   )
   (lib_symbols
@@ -1400,7 +1400,7 @@
   (wire (pts (xy 78.74 180.34) (xy 78.74 182.88)) (stroke (width 0) (type default)) (uuid 7cb3db28-8f8b-51ea-be8e-da6977c04fe4))
   (label "3V3" (at 78.74 182.88 270) (fields_autoplaced) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid 43ae06a4-8b4e-522f-af31-54d4853b4fdc))
   (text "MAINTIEN D'ALIMENTATION (TPS63020 EN)" (at 40.64 30.48 0) (effects (font (size 2.0 2.0) bold) (justify left bottom)) (uuid 3502e38c-c530-5f13-a9f9-ae843a61c748))
-  (text "Lecture -> D3 tire la grille de Q1 : EN monte. L'ESP maintient par GPIO48 (Q2).\nRelâché trop tôt : C1 + R2 gardent EN ~2 s. D4 laisse l'ESP lire le bouton (GPIO18, pull-up interne).\nFORCE (JP1) : à poser pour flasher par USB sans appuyer sur Lecture." (at 40.64 116.84 0) (effects (font (size 1.27 1.27) ) (justify left bottom)) (uuid 27930414-60bf-587f-9a71-8bb8164e2513))
+  (text "Lecture -> D3 tire la grille de Q1 : EN monte. L'ESP maintient par GPIO48 (Q2).\nRelâché trop tôt : C1 + R2 gardent EN ~2 s. D4 laisse l'ESP lire le bouton (GPIO14, pull-up interne).\nFORCE (JP1) : à poser pour flasher par USB sans appuyer sur Lecture." (at 40.64 116.84 0) (effects (font (size 1.27 1.27) ) (justify left bottom)) (uuid 27930414-60bf-587f-9a71-8bb8164e2513))
   (text "COUPURE AMPLI (PAM8403)" (at 165.1 30.48 0) (effects (font (size 2.0 2.0) bold) (justify left bottom)) (uuid a5c713b1-f806-5883-90c8-66da8eb7cec5))
   (text "GPIO17 haut = ampli alimenté par le 3,3 V du TPS63020 (même puissance sur batterie et sur USB).\nCoupé en veille et prise casque branchée." (at 165.1 104.14 0) (effects (font (size 1.27 1.27) ) (justify left bottom)) (uuid e3bf4a71-cd6b-50cc-a07d-cdbafc96a5dc))
   (text "MESURE BATTERIE (GPIO1)" (at 165.1 116.84 0) (effects (font (size 2.0 2.0) bold) (justify left bottom)) (uuid 89c71262-3620-504b-875d-a76aee593a41))
