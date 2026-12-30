@@ -100,6 +100,16 @@ void Sound_Cyclic(void) {
 	Sound_CardSoundStartedMs = millis();
 }
 
+void Sound_PlayCardAccepted(void) {
+	if (!Sound_HasFile[static_cast<size_t>(SoundEvent::CardAccepted)]) {
+		return;
+	}
+	const String file = Sound_GetFileToPlay(SoundEvent::CardAccepted);
+	if (!file.isEmpty()) {
+		AudioPlayer_PlayCardSoundNow(file.c_str());
+	}
+}
+
 bool Sound_HoldsPlaylist(void) {
 	return Sound_CardSoundStarted && AudioPlayer_IsSoundPlaying() && (millis() - Sound_CardSoundStartedMs) < cardSoundMaxHoldMs;
 }

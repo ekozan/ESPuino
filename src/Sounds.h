@@ -20,6 +20,11 @@ void Sound_Init(void);
 // in at once, the last one wins.
 void Sound_Play(SoundEvent event);
 
+// "Card read": played at once and to its end (0.4 s), before the card's playlist is built, so it is
+// heard right away even when building the playlist takes seconds. Whatever played is stopped (and its
+// position saved): the new card replaces it. loop() task only.
+void Sound_PlayCardAccepted(void);
+
 // Starts a requested sound. loop() task only.
 void Sound_Cyclic(void);
 

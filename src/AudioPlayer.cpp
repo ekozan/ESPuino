@@ -918,6 +918,35 @@ void AudioPlayer_FeedSound(const uint32_t maxMs) {
 	}
 }
 
+// "Card read" sound, played to the end right away: called from the RFID handler in the loop() task,
+// before the card's playlist is built. That task also feeds the decoder, and a (recursive) folder scan or a
+// MediaHub manifest request blocks it - a sound merely requested would only start afterwards, or be
+// dropped after 2 s because the old story still plays. The new card replaces that story anyway: its
+// position is saved first, as AudioPlayer_SetPlaylist() would, which then has nothing left to save.
+void AudioPlayer_PlayCardSoundNow(const char *path) {
+	if (audio == nullptr || path == nullptr || path[0] == '\0' || System_GetOperationMode() != OPMODE_NORMAL) {
+		return;
+	}
+	if (gPlayProperties.SavePlayPosRfidChange && !gPlayProperties.pausePlay && (gPlayProperties.playMode == AUDIOBOOK || gPlayProperties.playMode == AUDIOBOOK_LOOP || gPlayProperties.playMode == AUDIOBOOK_RECURSIVE)) {
+		AudioPlayer_SetTrackControlNow(PAUSEPLAY);
+		for (uint8_t i = 0; i < 20 && !gPlayProperties.pausePlay; i++) {
+			AudioPlayer_Loop();
+			vTaskDelay(portTICK_PERIOD_MS * 10u);
+		}
+	}
+	audio->stopSong();
+	if (gPlayProperties.playlist != nullptr) {
+		gPlayProperties.pausePlay = true; // the old track is gone: the new card takes over
+	}
+	if (!AudioPlayer_StartSound(path, std::min(AudioPlayer_CurrentVolume, AudioPlayer_GetInitVolume()))) {
+		return;
+	}
+	constexpr uint32_t cardSoundMaxMs = 800; // the default sound lasts 0.4 s
+	AudioPlayer_FeedSound(cardSoundMaxMs);
+	audio->stopSong();
+	AudioPlayer_EndSound();
+}
+
 void AudioPlayer_PlayStartupJingle(void) {
 	Sound_Play(SoundEvent::Startup);
 }
